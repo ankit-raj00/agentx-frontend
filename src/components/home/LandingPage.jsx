@@ -618,9 +618,13 @@ export const LandingPage = () => {
                         <Link to="/profile" className="block text-[13.3px] py-0.5 transition-colors hover:text-[var(--text-primary)]" style={{ color: 'var(--text-secondary)' }}>Your profile</Link>
                     </div>
 
-                    <div className="w-full mt-9 pt-5 border-t flex flex-wrap justify-between gap-4 text-[12.5px]"
+                    <div className="w-full mt-9 pt-5 border-t flex flex-wrap items-center justify-between gap-4 text-[12.5px]"
                         style={{ borderColor: 'var(--border-color)', color: 'var(--text-tertiary)' }}>
                         <span>© {new Date().getFullYear()} AgentX</span>
+                        <div className="flex items-center gap-4">
+                            <Link to="/privacy" className="transition-colors hover:text-[var(--text-primary)]">Privacy Policy</Link>
+                            <Link to="/terms" className="transition-colors hover:text-[var(--text-primary)]">Terms of Service</Link>
+                        </div>
                         <span>Built with LangGraph, FastAPI and React.</span>
                     </div>
                 </div>

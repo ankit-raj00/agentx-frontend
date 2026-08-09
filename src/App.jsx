@@ -13,6 +13,7 @@ import { MCPServerManager } from './components/mcp/MCPServerManager';
 import { ProfilePage } from './pages/ProfilePage';
 import { LandingPage } from './components/home/LandingPage';
 import { ArchitecturePage } from './pages/ArchitecturePage';
+import { PrivacyPolicyPage, TermsOfServicePage } from './pages/LegalPage';
 import { AdminRoute } from './components/auth/AdminRoute';
 import { AdminDashboard } from './pages/AdminDashboard';
 import { AdminUserPage } from './pages/AdminUserPage';
@@ -28,6 +29,8 @@ function App() {
                         <Routes>
                             <Route path="/" element={<LandingPage />} />
                             <Route path="/architecture" element={<ArchitecturePage />} />
+                            <Route path="/privacy" element={<PrivacyPolicyPage />} />
+                            <Route path="/terms" element={<TermsOfServicePage />} />
                             <Route path="/login" element={<LoginPage />} />
                             <Route path="/signup" element={<SignupPage />} />
                             <Route
