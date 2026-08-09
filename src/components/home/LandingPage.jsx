@@ -144,16 +144,30 @@ export const LandingPage = () => {
                         Single-agent LangGraph runtime · now with skills
                     </div>
 
-                    <h1 className="font-semibold tracking-[-0.038em] leading-[1.03] mb-6"
-                        style={{ fontSize: 'clamp(40px, 6.1vw, 72px)' }}>
-                        Most chatbots can talk.<br />
-                        This one has a{' '}
-                        <span className="font-serif italic" style={{ color: 'var(--accent)' }}>computer</span>.
+                    {/* "AgentX" is the actual page <h1> and the first, largest thing
+                        on the page — deliberate, not just styling. Google's OAuth
+                        verification (and any human reviewer) evaluates the rendered
+                        homepage itself, and needs the exact brand name unambiguous
+                        above any marketing tagline; see index.html for the matching
+                        raw-HTML fallback. */}
+                    <h1 className="font-semibold tracking-[-0.038em] leading-[1.0] mb-2.5"
+                        style={{ fontSize: 'clamp(44px, 7vw, 80px)' }}>
+                        AgentX
                     </h1>
+                    <p className="text-[19px] font-medium mb-7" style={{ color: 'var(--text-secondary)' }}>
+                        Agentic AI Workspace
+                    </p>
 
-                    <p className="text-[17.5px] leading-[1.65] max-w-[60ch] mx-auto mb-9" style={{ color: 'var(--text-secondary)' }}>
-                        AgentX gives your assistant a real sandbox — Python, a shell, a filesystem, your documents
-                        and your connected tools — then shows you every step it takes. Ask for a deck; watch it get built.
+                    <p className="text-[17.5px] leading-[1.65] max-w-[62ch] mx-auto mb-4" style={{ color: 'var(--text-primary)' }}>
+                        AgentX is an AI agent with its own computer — a Python sandbox, a shell, your
+                        uploaded documents, and connected tools like Google Drive. Ask it to research
+                        something, work with your files, or complete a multi-step task, and watch
+                        every step it takes as it works.
+                    </p>
+
+                    <p className="text-[15px] italic leading-[1.6] max-w-[50ch] mx-auto mb-9" style={{ color: 'var(--text-tertiary)' }}>
+                        Most chatbots can talk. This one has a{' '}
+                        <span className="font-serif not-italic" style={{ color: 'var(--accent)' }}>computer</span>.
                     </p>
 
                     <div className="flex flex-wrap gap-3 justify-center mb-5">
