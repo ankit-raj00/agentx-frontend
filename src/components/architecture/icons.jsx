@@ -181,6 +181,30 @@ export const IconPlugLink = (p) => (
     </svg>
 );
 
+export const IconMonitor = (p) => (
+    <svg {...base} {...p}>
+        <rect x="3" y="4.5" width="18" height="12.5" rx="1.5" />
+        <path d="M8.5 20.5h7M12 17v3.5" />
+    </svg>
+);
+
+export const IconDatabase = (p) => (
+    <svg {...base} {...p}>
+        <ellipse cx="12" cy="6" rx="7" ry="2.6" />
+        <path d="M5 6v5.5c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6V6" />
+        <path d="M5 11.5V17c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6v-5.5" />
+    </svg>
+);
+
+export const IconGitBranch = (p) => (
+    <svg {...base} {...p}>
+        <circle cx="6" cy="5" r="2.2" />
+        <circle cx="6" cy="19" r="2.2" />
+        <circle cx="18" cy="12" r="2.2" />
+        <path d="M6 7.2V16.8M6 9a9 9 0 0 0 10 5.8" />
+    </svg>
+);
+
 export const IconSearch = (p) => (
     <svg {...base} {...p}>
         <circle cx="11" cy="11" r="6" />

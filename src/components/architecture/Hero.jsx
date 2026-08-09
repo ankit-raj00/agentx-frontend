@@ -106,7 +106,7 @@ export function Hero() {
                         <IconArrowRight width={16} height={16} className="transition-transform group-hover:translate-x-0.5" />
                     </Link>
                     <a
-                        href="#loop"
+                        href="#map"
                         className="arch-lift inline-flex items-center gap-2 text-[14px] font-medium px-5 py-2.5 rounded-lg"
                         style={{ border: '1px solid var(--arch-line-strong)', color: 'var(--arch-text)' }}
                     >

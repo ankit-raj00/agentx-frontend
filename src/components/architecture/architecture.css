@@ -295,6 +295,64 @@
 }
 
 /* =====================================================================
+   Isometric system map (ArchitectureMap.jsx)
+   ===================================================================== */
+.arch-map-wrap {
+    position: relative;
+    min-height: 640px;
+}
+.arch-map-canvas-outer {
+    overflow-x: auto;
+    overflow-y: hidden;
+    border: 1px solid var(--arch-line);
+    border-radius: var(--arch-radius-lg);
+    background: var(--arch-bg);
+}
+.arch-map-canvas {
+    width: 100%;
+    min-width: 760px;
+    height: auto;
+    display: block;
+}
+.arch-map-scrim {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.35);
+    z-index: 60;
+}
+.arch-map-panel {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(420px, 100vw);
+    background: var(--arch-bg-raised);
+    border-left: 1px solid var(--arch-line-strong);
+    box-shadow: -18px 0 48px -20px rgba(0, 0, 0, 0.35);
+    z-index: 61;
+    transform: translateX(0);
+    animation: archPanelIn 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+    display: flex;
+    flex-direction: column;
+}
+.arch-map-panel:empty { display: none; }
+@keyframes archPanelIn {
+    from { transform: translateX(24px); opacity: 0; }
+    to { transform: translateX(0); opacity: 1; }
+}
+.arch-map-hint {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 14px;
+    font-size: 12.5px;
+    color: var(--arch-text-faint);
+}
+@media (max-width: 640px) {
+    .arch-map-panel { width: 100vw; }
+}
+
+/* =====================================================================
    Reduced motion — collapse everything to a static, legible state.
    ===================================================================== */
 @media (prefers-reduced-motion: reduce) {
