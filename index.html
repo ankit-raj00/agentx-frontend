@@ -6,65 +6,16 @@
     <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="AgentX is an agentic AI workspace: chat with an AI agent that has its own Python sandbox, a shell, your documents, and connected tools like Google Drive — and watch every step it takes." />
-    <!--
-      The app name is kept byte-for-byte identical across every one of these
-      signals ("AgentX", nothing appended) to match the OAuth consent
-      screen's App name field exactly — Google's branding verification
-      checker reportedly cross-checks title/H1/meta tags for an exact
-      match, not just a substring match.
-    -->
-    <meta name="application-name" content="AgentX" />
-    <meta name="apple-mobile-web-app-title" content="AgentX" />
-    <meta property="og:title" content="AgentX" />
-    <meta property="og:site_name" content="AgentX" />
-    <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://agentx.ankitrajai.in/" />
-    <meta property="og:description" content="AgentX is an agentic AI workspace: chat with an AI agent that has its own Python sandbox, a shell, your documents, and connected tools like Google Drive — and watch every step it takes." />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link
         href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
         rel="stylesheet">
-    <title>AgentX</title>
+    <title>AgentX — Agentic AI Workspace</title>
 </head>
 
 <body>
-    <!--
-      AgentX is a client-rendered React app — everything below only exists
-      until React mounts and replaces it (see src/main.jsx). It's here so
-      that a crawler which reads raw HTML without executing JavaScript
-      (e.g. Google's OAuth consent-screen verification checker) still sees
-      the app name and a real description of what AgentX does, instead of
-      an empty <div id="root">. Real browsers see this for a split second
-      at most before React takes over.
-    -->
-    <div id="root">
-        <div style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#0b0b0f;color:#f4f4f5;font-family:Inter,system-ui,sans-serif;text-align:center;padding:24px;">
-            <h1 style="font-size:22px;font-weight:600;letter-spacing:-0.02em;margin:0;">AgentX</h1>
-            <p style="max-width:520px;font-size:14.5px;line-height:1.6;color:#a1a1aa;margin:0;">
-                AgentX is an agentic AI workspace. Chat with an AI agent that has its own Python
-                sandbox, a shell, and access to your uploaded documents — and watch every step it
-                takes as it works.
-            </p>
-            <p style="max-width:520px;font-size:13.5px;line-height:1.6;color:#a1a1aa;margin:0;">
-                AgentX optionally connects to your Google Drive so the agent can read and act on
-                files you explicitly ask it to work with (e.g. "summarize this file from my
-                Drive"). We only request this access if you choose to connect Drive yourself in
-                Settings, and you can disconnect it at any time.
-            </p>
-        </div>
-    </div>
-    <noscript>
-        <div style="padding:40px;font-family:sans-serif;text-align:center;">
-            <h1>AgentX</h1>
-            <p>
-                AgentX is an agentic AI workspace: chat with an AI agent that has its own Python
-                sandbox, a shell, and your documents. AgentX optionally connects to your Google
-                Drive, only if you choose to, so the agent can read and act on files you
-                explicitly ask it to work with. JavaScript is required to use the app.
-            </p>
-        </div>
-    </noscript>
+    <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
 </body>
 
