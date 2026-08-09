@@ -10,6 +10,13 @@ import { useTheme } from '../../context/ThemeContext';
 import { API_BASE_URL } from '../../config';
 import { MermaidDiagram } from './MermaidDiagram';
 
+// Tool identity by name — checks BOTH the current sandbox_-prefixed names and
+// the pre-rename ones (Tier 2.5), since old messages already stored in the
+// database use the old names forever and still need to render correctly.
+const EXEC_TOOL_NAMES = new Set(['run_python', 'run_shell', 'sandbox_run_python', 'sandbox_run_shell']);
+const EDIT_FILE_TOOL_NAMES = new Set(['edit_file', 'sandbox_edit_file']);
+const READ_FILE_TOOL_NAMES = new Set(['read_file_natively', 'sandbox_read_file_natively', 'read_document_page']);
+
 // Extension -> glyph colour. Purely cosmetic; unknown types fall back to slate.
 const EXT_COLORS = {
     pptx: 'linear-gradient(150deg,#e2703a,#c2410c)',
@@ -187,23 +194,26 @@ const EditFileStep = ({ step }) => {
 };
 
 const ToolStep = ({ step }) => {
-    if (step.name === 'edit_file') {
-        return <EditFileStep step={step} />;
-    }
-    const isCompleted = step.status === 'completed';
+    // Hooks first, unconditionally — the edit_file early-return below must
+    // come after every hook call, not before, or their call order shifts
+    // between renders depending on step.name.
+    const { isDark } = useTheme();
     const isRunning = step.status === 'running';
-    const isInterrupted = step.status === 'interrupted';
-    const isExecTool = step.name === 'run_python' || step.name === 'run_shell';
-
-    // Auto-expand while running, allow manual toggle once done
     const [manualExpanded, setManualExpanded] = useState(null); // null = follow auto
-    const expanded = manualExpanded !== null ? manualExpanded : isRunning;
 
     // Reset manual state when a new run starts
     useEffect(() => {
         if (isRunning) setManualExpanded(null);
     }, [isRunning]);
 
+    if (EDIT_FILE_TOOL_NAMES.has(step.name)) {
+        return <EditFileStep step={step} />;
+    }
+
+    const isCompleted = step.status === 'completed';
+    const isInterrupted = step.status === 'interrupted';
+    const isExecTool = EXEC_TOOL_NAMES.has(step.name);
+    const expanded = manualExpanded !== null ? manualExpanded : isRunning;
     const toggleExpand = () => setManualExpanded(prev => !(prev !== null ? prev : isRunning));
 
     // Format args for display — for code tools, extract just the code field nicely
@@ -215,6 +225,7 @@ const ToolStep = ({ step }) => {
     };
 
     const formattedArgs = formatArgs(step.args);
+    const execLang = step.name.endsWith('run_shell') ? 'bash' : 'python';
 
     return (
         <div
@@ -286,12 +297,25 @@ const ToolStep = ({ step }) => {
                                     style={{ color: 'var(--text-tertiary)' }}>
                                     {isExecTool ? 'Code' : 'Input'}
                                 </p>
-                                <pre
-                                    className="text-[12px] px-3 pb-2.5 overflow-x-auto whitespace-pre-wrap font-mono leading-relaxed"
-                                    style={{ color: 'var(--text-secondary)', maxHeight: '200px', overflowY: 'auto' }}
-                                >
-                                    {formattedArgs}
-                                </pre>
+                                {isExecTool ? (
+                                    <div style={{ maxHeight: '200px', overflowY: 'auto' }}>
+                                        <SyntaxHighlighter
+                                            style={isDark ? oneDark : oneLight}
+                                            language={execLang}
+                                            PreTag="div"
+                                            customStyle={{ margin: 0, padding: '0 12px 10px', background: 'transparent', fontSize: '12px' }}
+                                        >
+                                            {formattedArgs}
+                                        </SyntaxHighlighter>
+                                    </div>
+                                ) : (
+                                    <pre
+                                        className="text-[12px] px-3 pb-2.5 overflow-x-auto whitespace-pre-wrap font-mono leading-relaxed"
+                                        style={{ color: 'var(--text-secondary)', maxHeight: '200px', overflowY: 'auto' }}
+                                    >
+                                        {formattedArgs}
+                                    </pre>
+                                )}
                             </div>
                         )}
 
@@ -490,9 +514,9 @@ const PHASE_COLLAPSE_THRESHOLD = 3;
 function summarizePhase(entries) {
     let commands = 0, edited = 0, created = 0, read = 0;
     for (const e of entries) {
-        if (e.type === 'tool' && (e.name === 'run_python' || e.name === 'run_shell')) commands++;
-        else if (e.type === 'tool' && e.name === 'edit_file') edited++;
-        else if (e.type === 'tool' && (e.name === 'read_file_natively' || e.name === 'read_document_page')) read++;
+        if (e.type === 'tool' && EXEC_TOOL_NAMES.has(e.name)) commands++;
+        else if (e.type === 'tool' && EDIT_FILE_TOOL_NAMES.has(e.name)) edited++;
+        else if (e.type === 'tool' && READ_FILE_TOOL_NAMES.has(e.name)) read++;
         else if (e.type === 'files_created') created += (e.files?.length || 0);
         else if (e.type === 'artifact') created++;
     }
