@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { ragService } from '../../services/rag';
 
-export const DocumentUploadModal = ({ isOpen, onClose, onUploadComplete, onCancelled }) => {
+export const DocumentUploadModal = ({ isOpen, onClose, onUploadComplete, onCancelled, onUploadStarted }) => {
     const [file, setFile] = useState(null);
     const [uploading, setUploading] = useState(false);
     const [status, setStatus] = useState('');
@@ -97,6 +97,7 @@ export const DocumentUploadModal = ({ isOpen, onClose, onUploadComplete, onCance
             if (data.job_id) {
                 setStatus('queued');
                 setProgressMessage('Queued for processing');
+                onUploadStarted?.();
                 pollJobStatus(data.job_id);
             } else {
                 // Synchronous processing fallback (if backend changes)

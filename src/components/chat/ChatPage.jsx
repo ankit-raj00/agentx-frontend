@@ -26,14 +26,16 @@ export const ChatPage = () => {
     const [mcpServers, setMcpServers] = useState([]);
     const abortControllerRef = useRef(null);
 
-    // Credit usage/cap for the header pill — null while loading OR for
-    // admins (exempt from the cap, see credit_service.py; showing "$x / $5"
-    // for an unlimited account would be actively misleading).
+    // Credit usage/cap for the header pill — null only while loading.
+    // Admins are exempt from the cap (see credit_service.py, unchanged —
+    // this is a display-only difference): the pill still shows their spend
+    // so it's not entirely invisible, just without a "/ $5" cap that would
+    // imply a limit that doesn't actually apply to them.
     const [credits, setCredits] = useState(null);
     const refreshCredits = useCallback(async () => {
         try {
             const data = await userService.getCredits();
-            setCredits(data.is_admin ? null : data);
+            setCredits(data);
         } catch {
             // Best-effort UI nicety — never block or error the chat over this.
         }
@@ -469,6 +471,13 @@ export const ChatPage = () => {
     // file without the user needing to do anything (e.g. toggling RAG off/on).
     const handleIngestionJobCompleted = useCallback(() => setFileListVersion(v => v + 1), []);
 
+    // Forces IngestionStatusList to poll immediately (and reset its idle
+    // backoff) the moment a new upload starts — see DocumentUploadModal's
+    // onUploadStarted. Without this, a fresh upload after a long idle period
+    // could sit unreflected in the sidebar for up to MAX_IDLE_POLL_MS.
+    const [ingestionKick, setIngestionKick] = useState(0);
+    const handleUploadStarted = useCallback(() => setIngestionKick(k => k + 1), []);
+
     // Fires when the upload modal is dismissed mid-upload (see DocumentUploadModal's
     // handleCancel) — shows a brief notice above the Knowledge base card, then
     // clears itself so it doesn't linger indefinitely.
@@ -571,7 +580,7 @@ export const ChatPage = () => {
 
                     {/* Knowledge base */}
                     <div className="px-3 py-3 border-t" style={{ borderColor: 'var(--border-color)' }}>
-                        <IngestionStatusList onJobCompleted={handleIngestionJobCompleted} />
+                        <IngestionStatusList onJobCompleted={handleIngestionJobCompleted} kick={ingestionKick} />
                         {uploadNotice && (
                             <div
                                 className="mb-2 flex items-center gap-2 rounded-[10px] border px-2.5 py-2 text-[11.5px]"
@@ -688,17 +697,24 @@ export const ChatPage = () => {
                     {credits && (
                         <span
                             className="hidden sm:flex items-center gap-1.5 text-[11.5px] rounded-full border px-2.5 py-[3px] flex-none"
-                            title={`$${credits.used_usd.toFixed(2)} of $${credits.cap_usd.toFixed(2)} free-tier credit used this billing period`}
+                            title={
+                                credits.is_admin
+                                    ? `$${credits.used_usd.toFixed(2)} used this billing period — admin accounts aren't capped`
+                                    : `$${credits.used_usd.toFixed(2)} of $${credits.cap_usd.toFixed(2)} free-tier credit used this billing period`
+                            }
                             style={{
                                 borderColor: 'var(--border-color)',
                                 // Same badge shape as "Sandbox ready", but nudges toward a
                                 // warning tone as usage approaches the cap instead of a flat
                                 // color — the number is more useful than a hard on/off state.
-                                backgroundColor: credits.used_usd >= credits.cap_usd ? 'var(--danger-soft, #fee2e2)' : 'var(--surface)',
-                                color: credits.used_usd >= credits.cap_usd ? 'var(--danger, #dc2626)' : 'var(--text-secondary)'
+                                // Admins have no cap to approach, so always the neutral tone.
+                                backgroundColor: !credits.is_admin && credits.used_usd >= credits.cap_usd ? 'var(--danger-soft, #fee2e2)' : 'var(--surface)',
+                                color: !credits.is_admin && credits.used_usd >= credits.cap_usd ? 'var(--danger, #dc2626)' : 'var(--text-secondary)'
                             }}
                         >
-                            ${credits.used_usd.toFixed(2)} / ${credits.cap_usd.toFixed(2)}
+                            {credits.is_admin
+                                ? `$${credits.used_usd.toFixed(2)} used`
+                                : `$${credits.used_usd.toFixed(2)} / $${credits.cap_usd.toFixed(2)}`}
                         </span>
                     )}
 
@@ -854,6 +870,7 @@ export const ChatPage = () => {
                     setFileListVersion(v => v + 1);
                     if (!isRagEnabled) setIsRagEnabled(true);
                 }}
+                onUploadStarted={handleUploadStarted}
             />
         </div>
     );

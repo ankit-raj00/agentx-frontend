@@ -8,6 +8,15 @@ const POLL_MS = 2000;
 const COMPLETE_LINGER_MS = 8000;
 const FAILED_LINGER_MS = 20000;
 
+// Backoff for the idle case (no active jobs): most page-loads never upload
+// anything, so polling every 2s forever for the entire session is wasted
+// load on both sides. Ramp the interval up the longer nothing's happening,
+// capped at MAX_IDLE_POLL_MS — never fully stop, since a job can still be
+// started from another tab/device and this is the only thing that surfaces
+// it here without a manual refresh.
+const IDLE_BACKOFF_STEPS_MS = [2000, 5000, 10000, 20000];
+const MAX_IDLE_POLL_MS = 30000;
+
 const STATUS_META = {
     queued: { label: 'Queued' },
     parsing: { label: 'Processing' },
@@ -47,15 +56,25 @@ const StatusIcon = ({ status }) => {
 // selector list below it only renders when RAG is on; this doesn't, since
 // the whole point is you shouldn't need to guess whether an upload is still
 // running just because you haven't turned RAG on yet).
-export const IngestionStatusList = ({ onJobCompleted }) => {
+export const IngestionStatusList = ({ onJobCompleted, kick }) => {
     const [jobs, setJobs] = useState([]);
     const notifiedRef = useRef(new Set());
+    // Consecutive empty polls — drives the idle backoff below. Ref, not
+    // state: it's read/written only inside the poll loop and shouldn't
+    // itself trigger a re-render.
+    const idleStreakRef = useRef(0);
+    // Bumping `kick` (e.g. when DocumentUploadModal starts a new upload)
+    // re-runs this effect, which cancels whatever backed-off timer was
+    // pending and polls right away — otherwise a fresh upload could sit
+    // unreflected here for up to MAX_IDLE_POLL_MS after a long idle period.
 
     useEffect(() => {
         let cancelled = false;
         let timer = null;
+        idleStreakRef.current = 0;
 
         const poll = async () => {
+            let hasActiveJobs = false;
             try {
                 const data = await ragService.listJobs();
                 if (cancelled) return;
@@ -68,6 +87,7 @@ export const IngestionStatusList = ({ onJobCompleted }) => {
                     return true; // queued/parsing/embedding always shown
                 });
                 setJobs(visible);
+                hasActiveJobs = visible.some((job) => job.status !== 'complete' && job.status !== 'failed');
 
                 // Bump the file list exactly once per job that just finished,
                 // so ContextFileSelector picks up the newly-indexed file
@@ -81,7 +101,20 @@ export const IngestionStatusList = ({ onJobCompleted }) => {
             } catch {
                 // Transient poll failure — just try again next tick.
             }
-            if (!cancelled) timer = setTimeout(poll, POLL_MS);
+
+            // A job in flight always gets the tight interval so progress
+            // feels live; only idle time (nothing queued/parsing/embedding)
+            // backs off, and resets the instant something starts again.
+            if (hasActiveJobs) {
+                idleStreakRef.current = 0;
+            } else {
+                idleStreakRef.current += 1;
+            }
+            const delay = hasActiveJobs
+                ? POLL_MS
+                : (IDLE_BACKOFF_STEPS_MS[idleStreakRef.current] ?? MAX_IDLE_POLL_MS);
+
+            if (!cancelled) timer = setTimeout(poll, delay);
         };
 
         poll();
@@ -89,7 +122,7 @@ export const IngestionStatusList = ({ onJobCompleted }) => {
             cancelled = true;
             if (timer) clearTimeout(timer);
         };
-    }, [onJobCompleted]);
+    }, [onJobCompleted, kick]);
 
     if (jobs.length === 0) return null;
 
