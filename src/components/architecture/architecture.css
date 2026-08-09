@@ -310,35 +310,40 @@
 }
 .arch-map-canvas {
     width: 100%;
-    min-width: 760px;
+    min-width: 900px;
     height: auto;
     display: block;
 }
 .arch-map-scrim {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.35);
+    background: rgba(8, 9, 12, 0.55);
+    backdrop-filter: blur(3px);
     z-index: 60;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    animation: archScrimIn 0.2s ease;
 }
-.arch-map-panel {
-    position: fixed;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    width: min(420px, 100vw);
+@keyframes archScrimIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+.arch-map-dialog {
+    width: min(680px, 100%);
+    max-height: 85vh;
     background: var(--arch-bg-raised);
-    border-left: 1px solid var(--arch-line-strong);
-    box-shadow: -18px 0 48px -20px rgba(0, 0, 0, 0.35);
-    z-index: 61;
-    transform: translateX(0);
-    animation: archPanelIn 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+    border: 1px solid var(--arch-line-strong);
+    border-radius: 18px;
+    box-shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.5);
     display: flex;
     flex-direction: column;
+    animation: archDialogIn 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 }
-.arch-map-panel:empty { display: none; }
-@keyframes archPanelIn {
-    from { transform: translateX(24px); opacity: 0; }
-    to { transform: translateX(0); opacity: 1; }
+@keyframes archDialogIn {
+    from { transform: translateY(10px) scale(0.98); opacity: 0; }
+    to { transform: translateY(0) scale(1); opacity: 1; }
 }
 .arch-map-hint {
     display: flex;
@@ -349,7 +354,7 @@
     color: var(--arch-text-faint);
 }
 @media (max-width: 640px) {
-    .arch-map-panel { width: 100vw; }
+    .arch-map-dialog { max-height: 90vh; border-radius: 14px; }
 }
 
 /* =====================================================================
