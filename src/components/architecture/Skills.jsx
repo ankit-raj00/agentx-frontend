@@ -3,15 +3,15 @@ import { Section, SectionHead, Reveal, Tag } from './primitives';
 import { IconSkills, IconArrowRight } from './icons';
 
 const SKILLS = [
-    { name: 'pdf-forms', desc: 'Fill and flatten interactive PDF forms.' },
-    { name: 'data-cleaning', desc: 'Normalize messy tabular data before analysis.' },
-    { name: 'slide-deck', desc: 'Compose a structured presentation from an outline.' },
+    { name: 'create-pptx', desc: 'Compose a structured slide deck from an outline.' },
+    { name: 'spreadsheet-analyst', desc: 'Normalize messy tabular data before analysis.' },
+    { name: 'web-research', desc: 'Multi-source research with citations.' },
 ];
 
 const MANUAL = `---
-name: data-cleaning
+name: spreadsheet-analyst
 description: Normalize messy tabular data before analysis.
-triggers: [csv, dedupe, missing values, normalize]
+triggers: [csv, xlsx, dedupe, missing values, normalize]
 ---
 
 ## When to use
@@ -47,7 +47,7 @@ export function Skills() {
                         </div>
                         <div className="space-y-2">
                             {SKILLS.map((s) => {
-                                const isTarget = s.name === 'data-cleaning';
+                                const isTarget = s.name === 'spreadsheet-analyst';
                                 return (
                                     <button
                                         key={s.name}
@@ -85,7 +85,7 @@ export function Skills() {
                     {/* Level 2: the loaded body */}
                     <div className="arch-panel p-5 relative overflow-hidden" style={loaded ? { borderColor: 'var(--arch-accent-line)' } : undefined}>
                         <div className="flex items-center justify-between mb-3">
-                            <span className="arch-mono text-[11px]" style={{ color: 'var(--arch-text-faint)' }}>load_skill(&quot;data-cleaning&quot;)</span>
+                            <span className="arch-mono text-[11px]" style={{ color: 'var(--arch-text-faint)' }}>load_skill(&quot;spreadsheet-analyst&quot;)</span>
                             <Tag tone={loaded ? 'accent' : 'default'}>level 2 · full body</Tag>
                         </div>
                         {loaded ? (

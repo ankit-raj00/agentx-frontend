@@ -11,8 +11,8 @@ const STEPS = [
     { t: '0.00s', icon: IconUser, actor: 'user', title: 'Prompt arrives', body: '"Pull last quarter\'s numbers from the sheet and chart the trend."' },
     { t: '0.02s', icon: IconLayers, actor: 'assemble', title: 'Context assembled', body: 'Memory (name, stack), relevant skills, and the enabled tool list are gathered for this turn.', tags: ['memory', 'skills', 'tools'] },
     { t: '0.14s', icon: IconAgent, actor: 'agent', title: 'agent_node reasons', body: 'OmniRoute → Gemini decides it needs data, then code. It emits two tool calls at once.', tags: ['OmniRoute → Gemini'] },
-    { t: '0.31s', icon: IconTools, actor: 'tools', title: 'Tools run in the sandbox', body: 'knowledge_base_search retrieves the figures; run_python renders the chart in the user venv — in parallel.', tags: ['RAG', 'run_python'] },
-    { t: '1.08s', icon: IconBolt, actor: 'verify', title: 'Self-verifies the chart', body: 'analyze_image loads the PNG it just produced and confirms the trend line is correct before answering.', tags: ['analyze_image'] },
+    { t: '0.31s', icon: IconTools, actor: 'tools', title: 'Tools run in the sandbox', body: 'knowledge_base_search retrieves the figures; sandbox_run_python renders the chart in the user venv — in parallel.', tags: ['RAG', 'sandbox_run_python'] },
+    { t: '1.08s', icon: IconBolt, actor: 'verify', title: 'Self-verifies the chart', body: 'sandbox_analyze_image loads the PNG it just produced and confirms the trend line is correct before answering.', tags: ['sandbox_analyze_image'] },
     { t: '1.42s', icon: IconArrowRight, actor: 'answer', title: 'Answer streams back', body: 'No tool calls remain. The grounded, chart-backed reply streams to the client token by token.', tags: ['streamed'] },
 ];
 
@@ -61,7 +61,7 @@ export function RequestFlow() {
     return (
         <Section id="flow">
             <SectionHead
-                index={8}
+                index={11}
                 eyebrow="End to end"
                 title="One request, start to finish."
                 lede="Everything above, in sequence: the prompt lands, context is assembled, the agent reasons, tools run in the sandbox, the agent checks its own work, and the answer streams back. This is a single turn of the loop."

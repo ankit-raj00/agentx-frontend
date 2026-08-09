@@ -1,35 +1,42 @@
 import { Section, SectionHead, Reveal, Tag } from './primitives';
 import {
     IconPython, IconShell, IconEdit, IconImage, IconSkills,
-    IconRag, IconDrive, IconMcp,
+    IconRag, IconDrive, IconMcp, IconFileText,
 } from './icons';
 
 const TOOLS = [
     {
-        name: 'run_python',
+        name: 'sandbox_run_python',
         icon: IconPython,
         desc: 'Executes Python inside the user\'s own virtualenv. pip installs stay isolated per user; real wall-clock timeouts and output caps keep runaway code contained.',
         tags: ['sandboxed venv', 'timeout + caps'],
         always: true,
     },
     {
-        name: 'run_shell',
+        name: 'sandbox_run_shell',
         icon: IconShell,
-        desc: 'A shell scoped to the workspace root. Path-escape attempts (cd .., absolute paths outside the sandbox) are blocked before the command ever runs.',
+        desc: 'A shell scoped to the workspace root. Every call passes through a centralized guardrail hook first — path-escape attempts and destructive command patterns are blocked before anything runs.',
         tags: ['escape-guarded'],
         always: true,
     },
     {
-        name: 'edit_file',
+        name: 'sandbox_edit_file',
         icon: IconEdit,
         desc: 'Surgical old → new text replacement on existing files, reporting +added / −removed lines — instead of rewriting a whole file and risking silent drift.',
         tags: ['diff-based'],
     },
     {
-        name: 'analyze_image',
+        name: 'sandbox_analyze_image',
         icon: IconImage,
         desc: 'A vision sub-call: loads an image and answers questions about it. Works on uploads and on images the agent itself generates — render a chart, then look at it to self-verify.',
         tags: ['self-verification'],
+    },
+    {
+        name: 'sandbox_read_file_natively',
+        icon: IconFileText,
+        desc: 'Reads a file the way the model itself understands it best — PDFs and images go in as native multimodal input instead of a lossy text dump.',
+        tags: ['multimodal input'],
+        always: true,
     },
     {
         name: 'list_skills · load_skill',

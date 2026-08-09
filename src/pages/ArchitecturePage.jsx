@@ -1,8 +1,8 @@
 // AgentX — Architecture & Flow showcase.
-// This page also establishes the app's future dark developer-tool design
-// language. Everything is scoped under `.arch-root` (see architecture.css)
-// so it is fully self-contained and always renders in its dark treatment,
-// independent of the app's light/dark theme toggle.
+// Monospace/mono-numeral typography and the motion vocabulary are scoped
+// under `.arch-root` (see architecture.css), but every color token is a
+// direct alias onto the same design tokens the chat page and landing page
+// use (src/index.css) — same palette, same light/dark toggle.
 
 import { Link } from 'react-router-dom';
 import '../components/architecture/architecture.css';
@@ -15,7 +15,11 @@ import { Skills } from '../components/architecture/Skills';
 import { MCP } from '../components/architecture/MCP';
 import { Rag } from '../components/architecture/Rag';
 import { Memory } from '../components/architecture/Memory';
+import { ContextWindow } from '../components/architecture/ContextWindow';
+import { Guardrails } from '../components/architecture/Guardrails';
+import { TurnLifecycle } from '../components/architecture/TurnLifecycle';
 import { RequestFlow } from '../components/architecture/RequestFlow';
+import { Infrastructure } from '../components/architecture/Infrastructure';
 import { IconArrowRight } from '../components/architecture/icons';
 
 export const ArchitecturePage = () => {
@@ -35,7 +39,11 @@ export const ArchitecturePage = () => {
                     <MCP />
                     <Rag />
                     <Memory />
+                    <ContextWindow />
+                    <Guardrails />
+                    <TurnLifecycle />
                     <RequestFlow />
+                    <Infrastructure />
                 </div>
 
                 {/* Closing CTA */}
@@ -50,7 +58,7 @@ export const ArchitecturePage = () => {
                         <Link
                             to="/chat"
                             className="arch-lift group inline-flex items-center gap-2 text-[14px] font-medium px-6 py-3 rounded-lg"
-                            style={{ background: 'var(--arch-accent)', color: '#12100a' }}
+                            style={{ background: 'var(--arch-accent)', color: 'var(--accent-ink)' }}
                         >
                             Open the workspace
                             <IconArrowRight width={16} height={16} className="transition-transform group-hover:translate-x-0.5" />

@@ -57,7 +57,7 @@ export function Tag({ children, tone = 'default', className = '' }) {
     const tones = {
         default: { color: 'var(--arch-text-dim)', border: 'var(--arch-line-strong)', bg: 'transparent' },
         accent: { color: 'var(--arch-accent-bright)', border: 'var(--arch-accent-line)', bg: 'var(--arch-accent-wash)' },
-        cool: { color: 'var(--arch-cool)', border: 'rgba(110,168,254,0.3)', bg: 'var(--arch-cool-wash)' },
+        cool: { color: 'var(--arch-cool)', border: 'var(--violet-line)', bg: 'var(--arch-cool-wash)' },
     };
     const t = tones[tone] || tones.default;
     return (

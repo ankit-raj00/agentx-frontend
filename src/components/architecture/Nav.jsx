@@ -10,7 +10,11 @@ const SECTIONS = [
     { id: 'mcp', label: 'MCP' },
     { id: 'rag', label: 'RAG' },
     { id: 'memory', label: 'Memory' },
+    { id: 'context', label: 'Context engineering' },
+    { id: 'guardrails', label: 'Guardrails & cost' },
+    { id: 'lifecycle', label: 'Turn lifecycle' },
     { id: 'flow', label: 'End to end' },
+    { id: 'infra', label: 'Infrastructure' },
 ];
 
 export function TopBar() {
@@ -25,7 +29,7 @@ export function TopBar() {
         <div
             className="fixed top-0 inset-x-0 z-50"
             style={{
-                background: scrolled ? 'rgba(8,8,10,0.72)' : 'transparent',
+                background: scrolled ? 'var(--glass)' : 'transparent',
                 backdropFilter: scrolled ? 'blur(12px)' : 'none',
                 borderBottom: `1px solid ${scrolled ? 'var(--arch-line)' : 'transparent'}`,
                 transition: 'background .3s, border-color .3s',
@@ -35,7 +39,7 @@ export function TopBar() {
                 <Link to="/" className="flex items-center gap-2.5 group">
                     <span
                         className="w-6 h-6 rounded-md flex items-center justify-center arch-mono text-[12px] font-semibold"
-                        style={{ background: 'var(--arch-accent)', color: '#12100a' }}
+                        style={{ background: 'var(--arch-accent)', color: 'var(--accent-ink)' }}
                     >
                         A
                     </span>

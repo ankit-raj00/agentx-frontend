@@ -1,48 +1,47 @@
 /* =====================================================================
    AgentX — Architecture & Flow showcase
-   Scoped design language. Everything lives under .arch-root so it is
-   fully self-contained and cannot leak into (or be overridden by) the
-   rest of the app's ChatGPT-grey theme variables.
-
-   This file is the reference palette + motion vocabulary the rest of
-   the app can later adopt.
+   Scoped under .arch-root, but every --arch-* token below is a direct
+   alias onto the SAME design tokens the chat page and landing page use
+   (src/index.css) — same palette, same light/dark toggle via the .dark
+   class on <html>. This file adds monospace/mono-numeral typography and
+   the motion vocabulary on top; it does not define its own colors.
    ===================================================================== */
 
 .arch-root {
-    /* ---- Canvas & surfaces (near-black, layered by luminance) ---- */
-    --arch-bg: #08080a;
-    --arch-bg-raised: #0d0d10;
-    --arch-bg-raised-2: #121216;
-    --arch-bg-inset: #0a0a0d;
+    /* ---- Canvas & surfaces — aliased onto the app's real tokens ---- */
+    --arch-bg: var(--bg-primary);
+    --arch-bg-raised: var(--surface);
+    --arch-bg-raised-2: var(--surface-2);
+    --arch-bg-inset: var(--bg-secondary);
 
-    /* ---- Hairlines (opacity-based so they sit on any surface) ---- */
-    --arch-line: rgba(255, 255, 255, 0.07);
-    --arch-line-strong: rgba(255, 255, 255, 0.12);
-    --arch-line-faint: rgba(255, 255, 255, 0.04);
+    /* ---- Hairlines ---- */
+    --arch-line: var(--border-color);
+    --arch-line-strong: var(--border-strong);
+    --arch-line-faint: var(--border-color);
 
     /* ---- Type ---- */
-    --arch-text: #ededf1;
-    --arch-text-dim: #9a9aa6;
-    --arch-text-faint: #5c5c66;
+    --arch-text: var(--text-primary);
+    --arch-text-dim: var(--text-secondary);
+    --arch-text-faint: var(--text-tertiary);
 
-    /* ---- The single restrained accent: warm amber ---- */
-    --arch-accent: #e8a24a;
-    --arch-accent-bright: #f6bd63;
-    --arch-accent-deep: #b97e2f;
-    --arch-accent-wash: rgba(232, 162, 74, 0.12);
-    --arch-accent-line: rgba(232, 162, 74, 0.4);
+    /* ---- Accent = the product (jade), same meaning as everywhere else ---- */
+    --arch-accent: var(--accent);
+    --arch-accent-bright: var(--accent-hover);
+    --arch-accent-deep: var(--accent-hover);
+    --arch-accent-wash: var(--accent-soft);
+    --arch-accent-line: var(--accent-line);
 
-    /* ---- A cool secondary, used *only* for data/RAG accents ---- */
-    --arch-cool: #6ea8fe;
-    --arch-cool-wash: rgba(110, 168, 254, 0.1);
+    /* ---- Cool secondary = the agent's own machinery, same as elsewhere ---- */
+    --arch-cool: var(--violet);
+    --arch-cool-wash: var(--violet-soft);
 
     --arch-radius: 10px;
     --arch-radius-lg: 16px;
-    --arch-mono: 'Söhne Mono', ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
+    --arch-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
 
     background: var(--arch-bg);
     color: var(--arch-text);
-    font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Inter, sans-serif;
+    font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
     -webkit-font-smoothing: antialiased;
     letter-spacing: -0.011em;
     min-height: 100vh;
@@ -51,12 +50,13 @@
 }
 
 /* Fine dotted texture over the whole page — barely-there, gives depth
-   without a single gradient blob. */
+   without a single gradient blob. Uses the app's own --grid token so it
+   reads correctly in both themes instead of assuming a dark canvas. */
 .arch-root::before {
     content: '';
     position: fixed;
     inset: 0;
-    background-image: radial-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+    background-image: radial-gradient(var(--grid) 1px, transparent 1px);
     background-size: 34px 34px;
     pointer-events: none;
     z-index: 0;
@@ -140,7 +140,7 @@
         box-shadow: 0 0 0 0 var(--arch-accent-wash);
     }
     50% {
-        box-shadow: 0 0 0 6px rgba(232, 162, 74, 0);
+        box-shadow: 0 0 0 6px transparent;
     }
 }
 .arch-node-active {

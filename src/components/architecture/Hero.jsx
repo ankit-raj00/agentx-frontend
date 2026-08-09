@@ -33,7 +33,7 @@ function Constellation() {
                     key={i}
                     x1={nodes[a][0]} y1={nodes[a][1]}
                     x2={nodes[b][0]} y2={nodes[b][1]}
-                    stroke="rgba(255,255,255,0.08)"
+                    stroke="var(--arch-line-strong)"
                     strokeWidth="0.12"
                 />
             ))}
@@ -43,7 +43,7 @@ function Constellation() {
                     <g key={i} style={{ animation: `archDrift ${7 + (i % 5)}s ease-in-out ${i * 0.4}s infinite` }}>
                         <circle
                             cx={x} cy={y} r={accent ? 0.7 : 0.45}
-                            fill={accent ? 'var(--arch-accent)' : 'rgba(255,255,255,0.5)'}
+                            fill={accent ? 'var(--arch-accent)' : 'var(--arch-text-faint)'}
                         />
                         {accent && (
                             <circle cx={x} cy={y} r="1.6" fill="none" stroke="var(--arch-accent-line)" strokeWidth="0.1" />
@@ -100,7 +100,7 @@ export function Hero() {
                     <Link
                         to="/chat"
                         className="arch-lift group inline-flex items-center gap-2 text-[14px] font-medium px-5 py-2.5 rounded-lg"
-                        style={{ background: 'var(--arch-accent)', color: '#12100a' }}
+                        style={{ background: 'var(--arch-accent)', color: 'var(--accent-ink)' }}
                     >
                         Open the workspace
                         <IconArrowRight width={16} height={16} className="transition-transform group-hover:translate-x-0.5" />

@@ -151,6 +151,36 @@ export const IconVenv = (p) => (
     </svg>
 );
 
+export const IconFileText = (p) => (
+    <svg {...base} {...p}>
+        <path d="M7 3.5h7l4 4V19a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1z" />
+        <path d="M14 3.5V8h4.5M9 12.5h6M9 16h6" />
+    </svg>
+);
+
+export const IconShield = (p) => (
+    <svg {...base} {...p}>
+        <path d="M12 3.2 5 6v5.4c0 5 3 8.3 7 9.4 4-1.1 7-4.4 7-9.4V6l-7-2.8z" />
+        <path d="M9 12l2 2 4-4.5" />
+    </svg>
+);
+
+export const IconGauge = (p) => (
+    <svg {...base} {...p}>
+        <path d="M4 15.5a8 8 0 1 1 16 0" />
+        <path d="M12 15.5 15.5 10" />
+        <path d="M4 15.5h1.2M18.8 15.5H20M6.3 9l.9.9M17.7 9l-.9.9" />
+    </svg>
+);
+
+export const IconPlugLink = (p) => (
+    <svg {...base} {...p}>
+        <path d="M8.5 4v3.5M15.5 4v3.5M6 7.5h12l-1 4.5H7L6 7.5z" />
+        <path d="M9.5 12v2a2.5 2.5 0 0 0 5 0v-2" />
+        <path d="M12 16.5V20" />
+    </svg>
+);
+
 export const IconSearch = (p) => (
     <svg {...base} {...p}>
         <circle cx="11" cy="11" r="6" />

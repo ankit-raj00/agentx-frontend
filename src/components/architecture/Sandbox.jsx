@@ -1,11 +1,11 @@
 import { Section, SectionHead, Reveal, Tag } from './primitives';
-import { IconUser, IconFolder, IconVenv, IconLock } from './icons';
+import { IconUser, IconFolder, IconVenv, IconLock, IconChip, IconArrowRight } from './icons';
 
-function WorkspaceCell({ user, active }) {
+function WorkspaceCell({ conv, active }) {
     const folders = [
-        { name: 'uploads/', note: 'what the user sends in' },
-        { name: 'outputs/', note: 'artifacts the agent produces' },
-        { name: 'work/', note: 'scratch space for the run' },
+        { name: 'uploads/', note: 'what this conversation sent in' },
+        { name: 'outputs/', note: 'artifacts this conversation produced' },
+        { name: 'work/', note: 'scratch space for this run' },
     ];
     return (
         <div
@@ -25,8 +25,8 @@ function WorkspaceCell({ user, active }) {
                     <IconUser width={16} height={16} />
                 </div>
                 <div>
-                    <div className="arch-mono text-[12.5px]" style={{ color: 'var(--arch-text)' }}>{user}</div>
-                    <div className="arch-mono text-[10.5px]" style={{ color: 'var(--arch-text-faint)' }}>~/agentx_workspace/{user}</div>
+                    <div className="arch-mono text-[12.5px]" style={{ color: 'var(--arch-text)' }}>conversation {conv}</div>
+                    <div className="arch-mono text-[10.5px]" style={{ color: 'var(--arch-text-faint)' }}>~/agentx_workspace/user/conversations/{conv}</div>
                 </div>
             </div>
 
@@ -38,11 +38,6 @@ function WorkspaceCell({ user, active }) {
                         <span className="text-[11px] ml-auto hidden sm:block" style={{ color: 'var(--arch-text-faint)' }}>{f.note}</span>
                     </div>
                 ))}
-                <div className="arch-panel-inset flex items-center gap-2.5 px-3 py-2" style={{ borderColor: 'var(--arch-accent-line)' }}>
-                    <IconVenv width={15} height={15} style={{ color: 'var(--arch-accent)' }} />
-                    <span className="arch-mono text-[12px]" style={{ color: 'var(--arch-text)' }}>venv/</span>
-                    <span className="text-[11px] ml-auto" style={{ color: 'var(--arch-text-faint)' }}>private interpreter</span>
-                </div>
             </div>
         </div>
     );
@@ -53,14 +48,14 @@ export function Sandbox() {
         <Section id="sandbox">
             <SectionHead
                 index={3}
-                eyebrow="Per-user sandbox"
-                title="Every user gets a real machine of their own."
-                lede="On first use, AgentX provisions a persistent workspace under WORKSPACE_ROOT with its own folders and a lazily-created Python venv. run_python and run_shell execute inside that root — and is_path_within_sandbox() refuses anything that tries to climb out."
+                eyebrow="Per-user, per-conversation sandbox"
+                title="Isolation goes one level deeper than you'd expect."
+                lede="Every user gets a persistent workspace with a lazily-created Python venv — shared across their conversations, since re-creating an interpreter per chat would be pure waste. But uploads/, outputs/ and work/ are scoped one level deeper, per conversation: file-creation detection snapshots outputs/ before a turn and diffs it after, and a shared-per-user (not per-conversation) folder once let one conversation's file write land inside a different, concurrent conversation's snapshot — confirmed live before the fix. sandbox_run_python and sandbox_run_shell execute inside that per-conversation root, and every path is checked against it before use."
             />
 
             <Reveal delay={80}>
                 <div className="mt-10 flex flex-col md:flex-row items-stretch gap-4">
-                    <WorkspaceCell user="user_a1f" active />
+                    <WorkspaceCell conv="4f2a…" active />
 
                     {/* isolation divider */}
                     <div className="flex md:flex-col items-center justify-center gap-3 py-2 md:py-0 md:px-1">
@@ -72,7 +67,14 @@ export function Sandbox() {
                         <div className="md:hidden flex-1 h-px" style={{ background: 'var(--arch-line)' }} />
                     </div>
 
-                    <WorkspaceCell user="user_9c3" />
+                    <WorkspaceCell conv="9c31…" />
+                </div>
+
+                <div className="mt-3 flex items-center gap-2.5 px-1">
+                    <IconVenv width={14} height={14} style={{ color: 'var(--arch-text-faint)' }} />
+                    <span className="text-[11.5px]" style={{ color: 'var(--arch-text-faint)' }}>
+                        Both conversations above belong to the <span className="arch-mono">same</span> user and share one <span className="arch-mono">venv/</span> — only uploads/outputs/work are split per conversation.
+                    </span>
                 </div>
             </Reveal>
 
@@ -82,6 +84,37 @@ export function Sandbox() {
                 <Tag>persistent between sessions</Tag>
                 <Tag tone="accent">idle workspaces reaped in background</Tag>
             </div>
+
+            {/* Where the code actually runs — a separate host, not this process */}
+            <Reveal delay={140}>
+                <div className="arch-panel mt-6 p-5 sm:p-6">
+                    <div className="flex flex-col sm:flex-row items-center gap-4">
+                        <div className="arch-panel-inset flex-1 w-full p-4 text-center">
+                            <div className="arch-mono text-[11px]" style={{ color: 'var(--arch-text-faint)' }}>app server</div>
+                            <div className="text-[13px] font-medium mt-1" style={{ color: 'var(--arch-text)' }}>agent_tool_node</div>
+                            <div className="text-[11px] mt-0.5" style={{ color: 'var(--arch-text-faint)' }}>calls sandbox_run_python</div>
+                        </div>
+
+                        <div className="flex flex-col items-center gap-1 flex-shrink-0">
+                            <IconArrowRight width={18} height={18} className="rotate-90 sm:rotate-0" style={{ color: 'var(--arch-text-faint)' }} />
+                            <span className="arch-mono text-[9.5px] whitespace-nowrap" style={{ color: 'var(--arch-text-faint)' }}>network hop</span>
+                        </div>
+
+                        <div className="arch-panel-inset flex-1 w-full p-4 text-center" style={{ borderColor: 'var(--arch-accent-line)' }}>
+                            <div className="flex items-center justify-center gap-1.5">
+                                <IconChip width={14} height={14} style={{ color: 'var(--arch-accent)' }} />
+                                <div className="arch-mono text-[11px]" style={{ color: 'var(--arch-accent)' }}>dedicated sandbox host</div>
+                            </div>
+                            <div className="text-[13px] font-medium mt-1" style={{ color: 'var(--arch-text)' }}>gVisor container per execution</div>
+                            <div className="text-[11px] mt-0.5" style={{ color: 'var(--arch-text-faint)' }}>kernel-level isolation, not just a subprocess</div>
+                        </div>
+                    </div>
+
+                    <p className="text-[12px] leading-relaxed mt-4 pt-4" style={{ color: 'var(--arch-text-dim)', borderTop: '1px solid var(--arch-line)' }}>
+                        In remote execution mode, code doesn't run in the app's own container at all — it's streamed to a separate, network-isolated host and executed inside a gVisor sandbox. If that host is unreachable, the tool call fails with an explicit error instead of silently falling back to running the code locally: <span className="arch-mono" style={{ color: 'var(--arch-text)' }}>fail-closed by design</span>.
+                    </p>
+                </div>
+            </Reveal>
         </Section>
     );
 }
