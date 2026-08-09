@@ -401,6 +401,13 @@ export const LandingPage = () => {
                                 Connect any Model Context Protocol server and its tools land in the agent's toolbox
                                 the same turn — no redeploy, no code change.
                             </p>
+                            <p className="mt-2 text-[12.5px] leading-[1.6]" style={{ color: 'var(--text-tertiary)' }}>
+                                Connecting Google Drive is optional and off by default — you turn it on yourself
+                                in Settings. Once connected, the agent can read and act on files you explicitly
+                                ask it to work with (e.g. "summarize this file from my Drive"), and you can
+                                disconnect it at any time. See our{' '}
+                                <Link to="/privacy" className="underline hover:text-[var(--text-primary)]">Privacy Policy</Link>.
+                            </p>
                             <div className="mt-4 flex flex-wrap gap-2">
                                 {[['Google Drive', true], ['Filesystem', true], ['Notion', false], ['GitHub', false]].map(([name, live]) => (
                                     <span key={name} className="flex items-center gap-2 border rounded-full pl-2 pr-3 py-1.5 text-[11.8px]"
