@@ -15,5 +15,13 @@ export const userService = {
     async clearMemories() {
         const response = await api.delete('/api/users/memories');
         return response.data;
+    },
+
+    /**
+     * Gets the current user's own credit usage/cap.
+     */
+    async getCredits() {
+        const response = await api.get('/api/users/credits');
+        return response.data;
     }
 };

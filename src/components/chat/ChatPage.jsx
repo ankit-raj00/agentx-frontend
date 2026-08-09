@@ -6,6 +6,7 @@ import { useAuth } from '../../context/AuthContext';
 import { chatService } from '../../services/chat';
 import { mcpServerService } from '../../services/mcpServer';
 import { ragService } from '../../services/rag'; // Import RAG Service
+import { userService } from '../../services/user';
 
 import { RightPanel } from './RightPanel';
 import { ConversationSidebar } from './ConversationSidebar';
@@ -24,6 +25,20 @@ export const ChatPage = () => {
     const [uploadedImages, setUploadedImages] = useState([]);
     const [mcpServers, setMcpServers] = useState([]);
     const abortControllerRef = useRef(null);
+
+    // Credit usage/cap for the header pill — null while loading OR for
+    // admins (exempt from the cap, see credit_service.py; showing "$x / $5"
+    // for an unlimited account would be actively misleading).
+    const [credits, setCredits] = useState(null);
+    const refreshCredits = useCallback(async () => {
+        try {
+            const data = await userService.getCredits();
+            setCredits(data.is_admin ? null : data);
+        } catch {
+            // Best-effort UI nicety — never block or error the chat over this.
+        }
+    }, []);
+    useEffect(() => { refreshCredits(); }, [refreshCredits]);
 
     // Cancel an in-progress generation. Two independent things happen: abort
     // this tab's own fetch (instant local UI feedback — stops rendering
@@ -182,6 +197,7 @@ export const ChatPage = () => {
         } finally {
             setLoading(false);
             abortControllerRef.current = null;
+            refreshCredits(); // a turn just spent money either way (success, error, or stop)
         }
     };
 
@@ -420,6 +436,7 @@ export const ChatPage = () => {
         } finally {
             setLoading(false);
             abortControllerRef.current = null;
+            refreshCredits(); // a turn just spent money either way (success, error, or stop)
         }
     }, [uploadedImages, selectedMcpServers, selectedTools, isRagEnabled, currentConversation,
         contextFiles, selectedModel, navigate, handleStreamEvent, setMessages]);
@@ -667,6 +684,23 @@ export const ChatPage = () => {
                         />
                         Sandbox ready
                     </span>
+
+                    {credits && (
+                        <span
+                            className="hidden sm:flex items-center gap-1.5 text-[11.5px] rounded-full border px-2.5 py-[3px] flex-none"
+                            title={`$${credits.used_usd.toFixed(2)} of $${credits.cap_usd.toFixed(2)} free-tier credit used this billing period`}
+                            style={{
+                                borderColor: 'var(--border-color)',
+                                // Same badge shape as "Sandbox ready", but nudges toward a
+                                // warning tone as usage approaches the cap instead of a flat
+                                // color — the number is more useful than a hard on/off state.
+                                backgroundColor: credits.used_usd >= credits.cap_usd ? 'var(--danger-soft, #fee2e2)' : 'var(--surface)',
+                                color: credits.used_usd >= credits.cap_usd ? 'var(--danger, #dc2626)' : 'var(--text-secondary)'
+                            }}
+                        >
+                            ${credits.used_usd.toFixed(2)} / ${credits.cap_usd.toFixed(2)}
+                        </span>
+                    )}
 
                     <div className="flex-1" />
 
