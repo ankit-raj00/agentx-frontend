@@ -57,7 +57,7 @@ async function _consumeSSE(response, onChunk) {
                 // being aborted), which is handled by the caller's catch
                 // block instead. Both end up marking the message stopped.
                 if (data.stopped) {
-                    onChunk({ type: 'stopped' });
+                    onChunk({ type: 'stopped', reason: data.stop_reason });
                 }
 
                 if (data.done) {

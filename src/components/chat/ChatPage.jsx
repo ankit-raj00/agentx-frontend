@@ -179,6 +179,7 @@ export const ChatPage = () => {
                 if (lastMsg.role === 'assistant') {
                     if (stopped) {
                         lastMsg.stopped = true;
+                        lastMsg.stop_reason = 'user_stop';
                     } else {
                         // A specific backend-provided message (e.g. the credit-cap
                         // block) is more useful than the generic fallback — and for
@@ -294,6 +295,7 @@ export const ChatPage = () => {
                 const lastMsg = { ...updated[lastIndex] };
                 if (lastMsg.role === 'assistant') {
                     lastMsg.stopped = true;
+                    lastMsg.stop_reason = event.reason || 'user_stop';
                     delete lastMsg.streaming;
                     updated[lastIndex] = lastMsg;
                 }

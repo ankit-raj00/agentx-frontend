@@ -17,6 +17,18 @@ const EXEC_TOOL_NAMES = new Set(['run_python', 'run_shell', 'sandbox_run_python'
 const EDIT_FILE_TOOL_NAMES = new Set(['edit_file', 'sandbox_edit_file']);
 const READ_FILE_TOOL_NAMES = new Set(['read_file_natively', 'sandbox_read_file_natively', 'read_document_page']);
 
+// Why a turn stopped mid-response — surfaced honestly instead of the old
+// blanket "connection lost or stopped" text, which was actively misleading
+// for the two server-side cutoffs (neither is a connection problem: it's a
+// cost governor doing exactly what it's designed to do). Messages persisted
+// before this field existed have no stop_reason, so 'user_stop' doubles as
+// the fallback for those too.
+const STOP_REASON_TEXT = {
+    user_stop: 'Response was stopped before it finished.',
+    turn_cost_ceiling: "This response was stopped because it reached this turn's cost limit. Try breaking the request into smaller steps.",
+    credit_limit_reached: 'This response was stopped because your free-tier credit limit was reached.',
+};
+
 // Extension -> glyph colour. Purely cosmetic; unknown types fall back to slate.
 const EXT_COLORS = {
     pptx: 'linear-gradient(150deg,#e2703a,#c2410c)',
@@ -838,7 +850,7 @@ const MessageComponent = ({ message, onOpenArtifact }) => {
                                 <svg className="w-3.5 h-3.5 flex-none" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
                                     <path d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                                 </svg>
-                                Response was interrupted (connection lost or stopped) before it finished.
+                                {STOP_REASON_TEXT[message.stop_reason] || STOP_REASON_TEXT.user_stop}
                             </div>
                         )}
                     </>
