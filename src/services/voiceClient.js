@@ -32,6 +32,38 @@ const PLAYBACK_LEAD_S = 0.8;
 // overhead. 4096 is the common middle ground for speech capture.
 const CAPTURE_BUFFER_SIZE = 4096;
 
+// ── Incoming audio wire format: 8-bit mu-law ─────────────────────────────
+// The server sends mu-law (voice/config.py's VOICE_WIRE_CODEC), not the
+// raw Float32 this used to parse with `new Float32Array(buffer)`. That
+// change is a bandwidth fix, not a cosmetic one: float32 @24kHz needs
+// 768 kbps, and measured real-world throughput to the browser was ~414
+// kbps — so the audio physically could not arrive in realtime and the
+// player starved on nearly every chunk. mu-law is 192 kbps for the same
+// audio.
+//
+// Decoding is a stateless per-byte transform, so a chunk still decodes on
+// its own with no framing or buffering concerns — the streaming model is
+// unchanged. The 256 possible byte values are expanded once into a lookup
+// table so per-chunk work is a plain array read per sample.
+const MULAW_TABLE = (() => {
+    const table = new Float32Array(256);
+    for (let i = 0; i < 256; i++) {
+        const u = ~i & 0xff;
+        let t = ((u & 0x0f) << 3) + 0x84;
+        t <<= (u & 0x70) >> 4;
+        const pcm = (u & 0x80) ? (0x84 - t) : (t - 0x84);
+        table[i] = pcm / 32768;
+    }
+    return table;
+})();
+
+function decodeMuLaw(arrayBuffer) {
+    const bytes = new Uint8Array(arrayBuffer);
+    const out = new Float32Array(bytes.length);
+    for (let i = 0; i < bytes.length; i++) out[i] = MULAW_TABLE[bytes[i]];
+    return out;
+}
+
 // Exported so services/dictationClient.js (the voice-to-text-only sibling
 // of this module) can build its WS URL the same verified way, rather than
 // re-implementing the "path?query as one string" percent-encoding trap
@@ -312,7 +344,8 @@ export class VoiceClient {
             this.callbacks.onAudioStart?.();
         }
 
-        const float32 = new Float32Array(arrayBuffer);
+        const float32 = decodeMuLaw(arrayBuffer);
+        if (!float32.length) return;
         const buffer = this.playbackCtx.createBuffer(1, float32.length, PLAYBACK_SAMPLE_RATE);
         buffer.copyToChannel(float32, 0);
 
