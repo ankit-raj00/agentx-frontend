@@ -1,0 +1,325 @@
+// VoiceClient — WebSocket client for the voice pipeline (backend/voice/,
+// routes/voice_routes.py). Handles mic capture (PCM16 @16kHz, matching
+// voice/stt.py's stream_transcribe default), streaming playback of the
+// response audio (PCM32float @24kHz, matching voice/tts.py's
+// OUTPUT_FORMAT), and the control-message protocol (end_utterance /
+// interrupt).
+//
+// Kept dependency-free (no audio library) — just the Web Audio API and a
+// native WebSocket, since the whole point of this module is being a small,
+// self-contained wrapper.
+
+import { API_BASE_URL } from '../config';
+
+const CAPTURE_SAMPLE_RATE = 16000;
+const PLAYBACK_SAMPLE_RATE = 24000;
+// Every chunk is scheduled at least this far ahead of "now" (not just the
+// first one) — a continuous jitter cushion against the LLM's own uneven
+// sentence-generation pace, which is what actually causes gaps in a
+// cascaded pipeline: audio can only be produced as fast as the model
+// writes the next sentence, and that pace is not realtime-steady.
+//
+// Sized from real measurement, not guessed. Live tool-using turns measured
+// after the TurnSpeaker fix (voice/speaker.py) showed worst-case
+// inter-chunk gaps of 547-656ms. At the previous 0.35s the buffer drained
+// on every one of those — each drain is an audible stutter mid-sentence,
+// which is exactly what "voice coming but stuttering a lot" was. 0.8s
+// covers the measured worst case. The cost is ~0.45s more latency before
+// speech starts, which is the right trade: a late start reads as thinking,
+// a mid-sentence dropout reads as broken.
+const PLAYBACK_LEAD_S = 0.8;
+// ScriptProcessorNode buffer size — smaller = lower latency but more
+// overhead. 4096 is the common middle ground for speech capture.
+const CAPTURE_BUFFER_SIZE = 4096;
+
+// Exported so services/dictationClient.js (the voice-to-text-only sibling
+// of this module) can build its WS URL the same verified way, rather than
+// re-implementing the "path?query as one string" percent-encoding trap
+// this fixed (see the comment below) a second time.
+export function wsUrlFromApiBase(pathname, searchParams) {
+    // pathname and query MUST be set via their own setters — assigning a
+    // "path?query=..." string to url.pathname treats the whole thing as a
+    // literal path segment and percent-encodes the "?" instead of parsing
+    // it as a delimiter (confirmed live: produced ".../voice/ws%3Fconversation_id=..."
+    // and the connection never reached the route at all).
+    const url = new URL(API_BASE_URL);
+    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+    url.pathname = pathname;
+    if (searchParams) {
+        for (const [key, value] of Object.entries(searchParams)) {
+            if (value != null) url.searchParams.set(key, value);
+        }
+    }
+    return url.toString();
+}
+
+function floatTo16BitPCM(float32Array) {
+    const out = new Int16Array(float32Array.length);
+    for (let i = 0; i < float32Array.length; i++) {
+        const s = Math.max(-1, Math.min(1, float32Array[i]));
+        out[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+    }
+    return out.buffer;
+}
+
+export class VoiceClient {
+    constructor({ onTranscriptPartial, onTranscriptFinal, onAudioStart, onDone, onInterrupted, onError, onCreditBlocked, onOpen, onClose, onToolStart, onToolEnd, onTextDelta, onSkill, onStopped } = {}) {
+        this.callbacks = { onTranscriptPartial, onTranscriptFinal, onAudioStart, onDone, onInterrupted, onError, onCreditBlocked, onOpen, onClose, onToolStart, onToolEnd, onTextDelta, onSkill, onStopped };
+
+        this.ws = null;
+        this.captureCtx = null;
+        this.playbackCtx = null;
+        this.mediaStream = null;
+        this.sourceNode = null;
+        this.processorNode = null;
+
+        this._nextPlaybackTime = 0;
+        this._playedFirstChunkThisTurn = false;
+        // Every AudioBufferSourceNode scheduled but not yet finished. Needed
+        // because scheduling is FIRE AND FORGET: source.start(t) hands the
+        // buffer to the audio thread, and nothing about closing the socket or
+        // cancelling the turn server-side unschedules it. Without this list,
+        // pressing Stop kept playing every second of speech already buffered
+        // ahead of the playhead — the agent had stopped talking but the
+        // browser hadn't.
+        this._scheduledSources = [];
+        // Set by interrupt(), cleared when the next utterance starts — drops
+        // in-flight audio from the interrupted turn.
+        this._suppressAudio = false;
+        this.isRecording = false;
+        this.isConnected = false;
+        this._chunksSent = 0;
+        this._bytesSent = 0;
+    }
+
+    connect(conversationId, { enabledTools, mcpServerIds } = {}) {
+        return new Promise((resolve, reject) => {
+            const url = wsUrlFromApiBase('/voice/ws', {
+                conversation_id: conversationId || null,
+                // Same tool/MCP selection the text chat composer already
+                // sends on every turn — without this, voice only ever got
+                // the always-on sandbox tools, never the user's enabled
+                // RAG search, Google Drive, weather, or MCP servers.
+                enabled_tools: enabledTools?.length ? enabledTools.join(',') : null,
+                mcp_server_ids: mcpServerIds?.length ? mcpServerIds.join(',') : null,
+            });
+            this.ws = new WebSocket(url);
+            this.ws.binaryType = 'arraybuffer';
+
+            this.ws.onopen = () => {
+                this.isConnected = true;
+                this.callbacks.onOpen?.();
+                resolve();
+            };
+            this.ws.onerror = (err) => {
+                this.callbacks.onError?.('WebSocket connection error');
+                reject(err);
+            };
+            this.ws.onclose = () => {
+                this.isConnected = false;
+                this.callbacks.onClose?.();
+            };
+            this.ws.onmessage = (event) => this._handleMessage(event);
+        });
+    }
+
+    disconnect() {
+        this.stopRecording();
+        this._stopPlayback();
+        this.ws?.close();
+        this.ws = null;
+        this.playbackCtx?.close();
+        this.playbackCtx = null;
+    }
+
+    _handleMessage(event) {
+        if (event.data instanceof ArrayBuffer) {
+            this._playAudioChunk(event.data);
+            return;
+        }
+        let msg;
+        try {
+            msg = JSON.parse(event.data);
+        } catch {
+            return;
+        }
+        switch (msg.type) {
+            case 'transcript_partial':
+                this.callbacks.onTranscriptPartial?.(msg.text);
+                break;
+            case 'transcript_final':
+                this.callbacks.onTranscriptFinal?.(msg.text);
+                break;
+            case 'text_delta':
+                this.callbacks.onTextDelta?.(msg.content);
+                break;
+            case 'skill':
+                this.callbacks.onSkill?.(msg.name, msg.content);
+                break;
+            case 'tool_start':
+                this.callbacks.onToolStart?.(msg.name, msg.args);
+                break;
+            case 'tool_end':
+                this.callbacks.onToolEnd?.(msg.name, msg.result);
+                break;
+            case 'stopped':
+                // Sent when the SERVER cuts a turn short — credit cap or the
+                // absolute per-turn cost ceiling — as distinct from the
+                // client-initiated 'interrupted' (Stop button). Arrives
+                // before 'done', which also carries stop_reason on the final
+                // persisted message so a reload shows the same state.
+                this.callbacks.onStopped?.(msg.reason);
+                break;
+            case 'done':
+                this._playedFirstChunkThisTurn = false;
+                // Whole payload, not just the text: it also carries the
+                // timeline / files_created / conversation_id the chat message
+                // needs to render tool steps and downloads the way a text turn
+                // does.
+                this.callbacks.onDone?.(msg);
+                break;
+            case 'interrupted':
+                this._stopPlayback();
+                this.callbacks.onInterrupted?.();
+                break;
+            case 'credit_blocked':
+                this.callbacks.onCreditBlocked?.();
+                break;
+            case 'error':
+                this.callbacks.onError?.(msg.message);
+                break;
+            default:
+                break;
+        }
+    }
+
+    // ── Mic capture ────────────────────────────────────────────────────
+    async startRecording() {
+        if (this.isRecording) return;
+        // New utterance — stale audio from an interrupted turn is long gone.
+        this._suppressAudio = false;
+
+        // Create (or resume) the PLAYBACK context here too, synchronously
+        // within this real user-gesture-triggered call — not lazily on
+        // first audio chunk arrival, which happens inside an async
+        // WebSocket message handler and is NOT a user gesture. Browsers
+        // create/leave AudioContexts in "suspended" state outside a
+        // gesture and silently drop anything scheduled on them — no
+        // error, no exception, chunks visibly arrive over the network
+        // (confirmed live: real audio bytes in the Network tab) but
+        // nothing audible ever plays. This is the standard, documented
+        // fix (MDN: "resume the context in a user gesture handler").
+        if (!this.playbackCtx) {
+            this.playbackCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: PLAYBACK_SAMPLE_RATE });
+            this._nextPlaybackTime = this.playbackCtx.currentTime;
+        }
+        await this.playbackCtx.resume();
+
+        this.mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+
+        // Chrome honors a requested sampleRate on AudioContext construction
+        // (resamples internally), so capture is already ~16kHz without a
+        // separate resampling step.
+        this.captureCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: CAPTURE_SAMPLE_RATE });
+        this.sourceNode = this.captureCtx.createMediaStreamSource(this.mediaStream);
+        this.processorNode = this.captureCtx.createScriptProcessor(CAPTURE_BUFFER_SIZE, 1, 1);
+
+        this._chunksSent = 0;
+        this._bytesSent = 0;
+        this.processorNode.onaudioprocess = (e) => {
+            if (!this.isRecording || this.ws?.readyState !== WebSocket.OPEN) return;
+            const input = e.inputBuffer.getChannelData(0);
+            const pcm16 = floatTo16BitPCM(input);
+            this.ws.send(pcm16);
+            this._chunksSent += 1;
+            this._bytesSent += pcm16.byteLength;
+        };
+
+        this.sourceNode.connect(this.processorNode);
+        this.processorNode.connect(this.captureCtx.destination);
+        this.isRecording = true;
+    }
+
+    // Returns true if an utterance was actually handed to the server (i.e.
+    // any audio was sent), false if there was nothing to process — the caller
+    // needs to know, because showing "Thinking…" for an utterance the server
+    // never received leaves the UI stuck forever.
+    stopRecording() {
+        if (!this.isRecording) return false;
+        this.isRecording = false;
+        this.processorNode?.disconnect();
+        this.sourceNode?.disconnect();
+        this.mediaStream?.getTracks().forEach((t) => t.stop());
+        this.captureCtx?.close();
+        this.processorNode = null;
+        this.sourceNode = null;
+        this.mediaStream = null;
+        this.captureCtx = null;
+
+        this.ws?.send(JSON.stringify({ type: 'end_utterance' }));
+        return this._chunksSent > 0;
+    }
+
+    interrupt() {
+        // Silence locally FIRST rather than waiting for the server's
+        // "interrupted" reply: the round trip is real, and everything already
+        // scheduled would keep playing until it arrived. If the turn happens
+        // to have finished already, no reply comes back at all — so relying
+        // on the server for this would leave audio playing with no way to
+        // stop it.
+        //
+        // Suppression matters just as much as stopping: audio is produced
+        // FASTER than realtime, so by the time an interrupt is sent the
+        // server has already pushed seconds of speech that is still in
+        // flight. Measured live: 49 further audio chunks arrived after the
+        // interrupt was sent. Without this flag they would all be scheduled
+        // and played, and Stop would appear to do nothing.
+        this._suppressAudio = true;
+        this._stopPlayback();
+        this.ws?.send(JSON.stringify({ type: 'interrupt' }));
+    }
+
+    // ── Playback (gapless streamed PCM32 float chunks) ────────────────────
+    _stopPlayback() {
+        for (const src of this._scheduledSources) {
+            try { src.stop(); } catch { /* already ended — stop() throws, harmless */ }
+        }
+        this._scheduledSources = [];
+        this._nextPlaybackTime = this.playbackCtx ? this.playbackCtx.currentTime : 0;
+        this._playedFirstChunkThisTurn = false;
+    }
+
+    _playAudioChunk(arrayBuffer) {
+        // Dropped, not queued — see interrupt(): these are chunks the server
+        // had already sent before it saw the interrupt.
+        if (this._suppressAudio) return;
+        // Fallback for any caller path that reaches here before
+        // startRecording() ever ran (shouldn't happen in the normal
+        // press-to-talk flow, but fail safe rather than throw).
+        if (!this.playbackCtx) {
+            this.playbackCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: PLAYBACK_SAMPLE_RATE });
+            this._nextPlaybackTime = this.playbackCtx.currentTime;
+        }
+        if (!this._playedFirstChunkThisTurn) {
+            this._playedFirstChunkThisTurn = true;
+            this.callbacks.onAudioStart?.();
+        }
+
+        const float32 = new Float32Array(arrayBuffer);
+        const buffer = this.playbackCtx.createBuffer(1, float32.length, PLAYBACK_SAMPLE_RATE);
+        buffer.copyToChannel(float32, 0);
+
+        const source = this.playbackCtx.createBufferSource();
+        source.buffer = buffer;
+        source.connect(this.playbackCtx.destination);
+
+        const startAt = Math.max(this._nextPlaybackTime, this.playbackCtx.currentTime + PLAYBACK_LEAD_S);
+        source.start(startAt);
+        this._scheduledSources.push(source);
+        source.onended = () => {
+            const i = this._scheduledSources.indexOf(source);
+            if (i !== -1) this._scheduledSources.splice(i, 1);
+        };
+        this._nextPlaybackTime = startAt + buffer.duration;
+    }
+}

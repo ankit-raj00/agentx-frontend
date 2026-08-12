@@ -16,6 +16,7 @@ import { SettingsPanel } from '../settings/SettingsPanel';
 import { ContextFileSelector } from './ContextFileSelector';
 import { DocumentUploadModal } from './DocumentUploadModal';
 import { IngestionStatusList } from './IngestionStatusList';
+import { VoiceWidget } from './VoiceWidget';
 
 export const ChatPage = () => {
     const { conversations, currentConversation, setCurrentConversation, messages, setMessages, clearMessages, selectedMcpServers, toggleMcpServer, selectedModel, setSelectedModel, selectedTools, setSelectedTools, deleteConversation } = useChat();
@@ -25,6 +26,30 @@ export const ChatPage = () => {
     const [uploadedImages, setUploadedImages] = useState([]);
     const [mcpServers, setMcpServers] = useState([]);
     const abortControllerRef = useRef(null);
+    const voiceWidgetRef = useRef(null);
+    // VoiceWidget renders nothing itself (see its own top-of-file comment) —
+    // it reports status here via onStatusChange, and this gets handed
+    // straight through to MessageInput, which renders it INSIDE the same
+    // compact input bar used for typing (live transcript / "Listening…" /
+    // "Processing…" / "AgentX is speaking…" as the bar's content, one
+    // consolidated Stop control) rather than a separate floating pill.
+    const [voiceStatus, setVoiceStatus] = useState(null);
+    // useCallback: all four are passed into the memoized MessageInput (see
+    // its own top-of-file comment) — voiceWidgetRef itself is stable, so
+    // these have no real dependencies, but inline arrows here would still
+    // hand MessageInput a new function identity on every ChatPage render.
+    const handleOpenVoiceMode = useCallback(() => {
+        voiceWidgetRef.current?.open();
+    }, []);
+    const handleVoiceToggleRecording = useCallback(() => {
+        voiceWidgetRef.current?.toggleRecording();
+    }, []);
+    const handleVoiceStop = useCallback(() => {
+        voiceWidgetRef.current?.stop();
+    }, []);
+    const handleVoiceEndSession = useCallback(() => {
+        voiceWidgetRef.current?.endSession();
+    }, []);
 
     // Credit usage/cap for the header pill — null only while loading.
     // Admins are exempt from the cap (see credit_service.py, unchanged —
@@ -815,7 +840,21 @@ export const ChatPage = () => {
                         onOpenArtifact={handleOpenArtifact}
                     />
 
-                    <div className="flex-none px-4 pb-4 pt-1">
+                    <div className="relative flex-none px-4 pb-4 pt-1">
+                        {/* Ambient glow above the composer while full voice mode is
+                            active — decorative only, matching the reference (voice
+                            mode gets this; plain dictation deliberately doesn't, it's
+                            a much smaller, one-shot action that doesn't warrant the
+                            same "something is live" ambient treatment). Sized/positioned
+                            to bleed up into the chat area above the input bar, not
+                            confined inside it. pointer-events-none so it never
+                            intercepts clicks on the messages behind it. */}
+                        {voiceStatus?.active && (
+                            <div
+                                className="ax-voice-glow absolute left-1/2 pointer-events-none"
+                                aria-hidden="true"
+                            />
+                        )}
                         <MessageInput
                             onSendMessage={handleSendMessage}
                             disabled={loading}
@@ -835,6 +874,11 @@ export const ChatPage = () => {
                             contextFileCount={contextFiles.length}
                             onOpenKnowledgeUpload={handleOpenKnowledgeUpload}
                             onOpenSettings={handleOpenSettings}
+                            onOpenVoiceMode={handleOpenVoiceMode}
+                            voiceStatus={voiceStatus}
+                            onVoiceToggleRecording={handleVoiceToggleRecording}
+                            onVoiceStop={handleVoiceStop}
+                            onVoiceEndSession={handleVoiceEndSession}
                         />
                     </div>
                 </div>
@@ -873,6 +917,15 @@ export const ChatPage = () => {
                     if (!isRagEnabled) setIsRagEnabled(true);
                 }}
                 onUploadStarted={handleUploadStarted}
+            />
+
+            <VoiceWidget
+                ref={voiceWidgetRef}
+                conversationId={currentConversation?.id}
+                selectedMcpServers={selectedMcpServers}
+                selectedTools={selectedTools}
+                isRagEnabled={isRagEnabled}
+                onStatusChange={setVoiceStatus}
             />
         </div>
     );

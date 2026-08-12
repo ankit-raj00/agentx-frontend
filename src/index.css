@@ -341,6 +341,68 @@
     animation: axRail 1.5s cubic-bezier(.4, 0, .6, 1) infinite;
 }
 
+/* Bouncing dots inside the voice/dictation "Stop" pill — "something is
+   actively happening" cue living in the button itself. */
+@keyframes axStopDot {
+
+    0%,
+    80%,
+    100% {
+        opacity: 0.35;
+        transform: translateY(0);
+    }
+
+    40% {
+        opacity: 1;
+        transform: translateY(-2px);
+    }
+}
+
+.ax-stopdot {
+    background: currentColor;
+    animation: axStopDot 1s ease-in-out infinite;
+}
+
+/* Ambient glow shown above the composer while full voice mode is active —
+   a soft radial light bleeding up into the chat area, matching the
+   reference's cool blue-white ambient treatment. Sits BEHIND the composer
+   (negative z-index) and extends upward past the top of its positioning
+   container via a large negative top offset + height, rather than being
+   confined to the composer's own box. */
+@keyframes axVoiceGlowPulse {
+
+    0%,
+    100% {
+        opacity: 0.55;
+        transform: translateX(-50%) scale(1);
+    }
+
+    50% {
+        opacity: 0.85;
+        transform: translateX(-50%) scale(1.08);
+    }
+}
+
+.ax-voice-glow {
+    top: -180px;
+    width: 520px;
+    height: 220px;
+    z-index: 0;
+    background: radial-gradient(ellipse 50% 50% at 50% 100%,
+            rgba(96, 165, 250, 0.35) 0%,
+            rgba(96, 165, 250, 0.16) 40%,
+            rgba(96, 165, 250, 0) 75%);
+    filter: blur(4px);
+    animation: axVoiceGlowPulse 3.2s ease-in-out infinite;
+    transform: translateX(-50%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ax-voice-glow {
+        animation: none;
+    }
+}
+
 /* "currently running" label sweep */
 @keyframes axSweep {
     0% {
@@ -396,7 +458,8 @@
     .ax-rail,
     .ax-shimmer,
     .ax-pulse::after,
-    .ax-pop {
+    .ax-pop,
+    .ax-stopdot {
         animation: none;
     }
 }

@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, memo } from 'react';
 import { ComposerToolsMenu } from './ComposerToolsMenu';
+import { DictationClient } from '../../services/dictationClient';
 
 // The model list the backend actually accepts. Kept in lockstep with
 // ChatContext's `validModels` guard and services/chat.js's default — adding an
@@ -33,6 +34,17 @@ const P = {
     check: 'M20 6L9 17l-5-5',
 };
 
+// Three bouncing dots inside the Stop pill — matches the reference's "•••
+// Stop" affordance (a lightweight "something is actively happening" cue
+// living IN the button, not a separate spinner elsewhere).
+const StopDots = () => (
+    <span className="inline-flex items-center gap-[3px]" aria-hidden="true">
+        {[0, 1, 2].map((i) => (
+            <span key={i} className="w-1 h-1 rounded-full ax-stopdot" style={{ animationDelay: `${i * 0.15}s` }} />
+        ))}
+    </span>
+);
+
 // Memoized: without this, every ChatPage re-render (which happens on every
 // streamed token during generation) re-rendered the input box too, even
 // though none of its own props changed during a stream. Every prop below is
@@ -58,6 +70,14 @@ const MessageInputComponent = ({
     contextFileCount = 0,
     onOpenKnowledgeUpload,
     onOpenSettings,
+    onOpenVoiceMode,
+    // Full voice-mode status, reported by VoiceWidget (which renders nothing
+    // itself — see its own top-of-file comment) via ChatPage. null/inactive
+    // when no voice session is open.
+    voiceStatus,
+    onVoiceToggleRecording,
+    onVoiceStop,
+    onVoiceEndSession,
 }) => {
     const [message, setMessage] = useState('');
     const [openMenu, setOpenMenu] = useState(null); // 'plus' | 'tools' | 'model' | null
@@ -65,6 +85,142 @@ const MessageInputComponent = ({
     const imageInputRef = useRef(null);
     const textareaRef = useRef(null);
     const rootRef = useRef(null);
+
+    // ── Dictation (voice-to-text into this box, NOT the full voice agent) ──
+    // 'idle' | 'connecting' | 'recording' | 'transcribing'. The live
+    // transcript (or a status word) is shown AS the same input bar's
+    // content, and the toolbar's normal controls collapse to a small inline
+    // waveform + X/✓, matching the reference exactly. dictationState and
+    // voiceStatus are two independent systems that happen to share this one
+    // rendering path (see activeVoice below) — only one can be active at a
+    // time in practice (starting either is gated on the other being idle).
+    const [dictationState, setDictationState] = useState('idle');
+    const [dictationPreview, setDictationPreview] = useState('');
+    // Rolling window of recent peak-amplitude samples (0-1) for the inline
+    // waveform — real mic levels off the actual captured buffers
+    // (dictationClient.js's onAudioLevel), not a canned animation. Fixed
+    // length so the array is a stable shape to render; new samples push in,
+    // old ones fall off the front, giving a live left-scrolling waveform.
+    const DICTATION_WAVEFORM_BARS = 28;
+    const [dictationLevels, setDictationLevels] = useState(() => new Array(28).fill(0));
+    const dictationClientRef = useRef(null);
+
+    const resetDictation = () => {
+        setDictationState('idle');
+        setDictationPreview('');
+        setDictationLevels(new Array(DICTATION_WAVEFORM_BARS).fill(0));
+        dictationClientRef.current = null;
+    };
+
+    // Disconnects a dictation session left mid-flight if the composer itself
+    // unmounts (e.g. navigating away) — without this the mic stays open and
+    // streaming into a WebSocket nobody is listening to anymore.
+    useEffect(() => () => dictationClientRef.current?.disconnect(), []);
+
+    const startDictation = async () => {
+        if (dictationState !== 'idle' || voiceStatus?.active) return;
+        setDictationState('connecting');
+        setDictationPreview('');
+        const client = new DictationClient({
+            // Sarvam (default STT provider) has no true token-by-token
+            // interim stream — each transcript_final IS the live update,
+            // arriving roughly every ~600-800ms of speech WHILE the user is
+            // still talking, not just once at the end. Accumulated here so
+            // the preview grows through the utterance instead of appearing
+            // all at once when you stop.
+            onTranscriptFinal: (text) => {
+                setDictationPreview((prev) => (prev ? `${prev} ${text}`.trim() : text));
+            },
+            onAudioLevel: (level) => {
+                setDictationLevels((prev) => [...prev.slice(1), level]);
+            },
+            onDone: (text) => {
+                // Server's copy is authoritative (same text the accumulated
+                // preview should already show, but this is the source of
+                // truth in case of any client-side accumulation drift).
+                const finalText = text || dictationPreview;
+                if (finalText) {
+                    // Appended, not replaced — dictating into a box that
+                    // already has typed text should extend it, matching how
+                    // dictation works in every other text-input context.
+                    setMessage((prev) => (prev ? `${prev} ${finalText}`.trim() : finalText));
+                    requestAnimationFrame(() => textareaRef.current?.focus());
+                }
+                resetDictation();
+            },
+            onError: () => resetDictation(),
+        });
+        dictationClientRef.current = client;
+        try {
+            await client.connect();
+            await client.startRecording();
+            setDictationState('recording');
+        } catch (e) {
+            resetDictation();
+        }
+    };
+
+    // Dictation gets its OWN two-button pair — X (discard) / ✓ (finalize +
+    // insert) — distinct from voice mode's single consolidated Stop pill.
+    // Two genuinely different products share the same input-bar rendering
+    // slot: dictation is a one-shot "capture then review" action where
+    // discard-vs-keep is the real decision the user is making every time,
+    // so it stays two explicit buttons; voice mode is an ongoing session
+    // where "stop" has one contextual meaning at a time, so one button
+    // covers it. Matching the reference's own split between the two.
+    const confirmDictation = () => {
+        if (dictationState !== 'recording') return;
+        dictationClientRef.current?.stopRecording();
+        setDictationState('transcribing');
+    };
+
+    // Discards everything — no text reaches the message box. Tells the
+    // CLIENT to close without ever sending end_utterance, so the server
+    // never finalizes a transcript at all rather than us just ignoring
+    // whatever comes back.
+    const cancelDictation = () => {
+        dictationClientRef.current?.cancel();
+        resetDictation();
+    };
+
+    // ── Unified active-voice bar (dictation OR full voice mode) ───────────
+    // Exactly one of these is ever true in practice. `label` is what's shown
+    // AS the input bar's content; `micActive`/`onMic` govern the small mic
+    // glyph that stays visible in the toolbar for voice mode (see the render
+    // below) — only its READY state needs the glyph to be a real control
+    // (tap to start the next utterance); everywhere else it's decorative.
+    // Dictation carries onCancel/onConfirm (two buttons); voice mode carries
+    // onStop (one button) — the render branches on `kind` to pick the layout.
+    const activeVoice = dictationState !== 'idle'
+        ? {
+            kind: 'dictation',
+            label: dictationPreview || (dictationState === 'connecting' ? 'Connecting…' : dictationState === 'transcribing' ? 'Processing…' : 'Listening…'),
+            isError: false,
+            isBusy: dictationState === 'transcribing',
+            onCancel: cancelDictation,
+            onConfirm: confirmDictation,
+            canConfirm: dictationState === 'recording',
+            levels: dictationLevels,
+            micActive: false,
+            onMic: null,
+        }
+        : voiceStatus?.active
+            ? {
+                kind: 'voice',
+                label: voiceStatus.partialTranscript || voiceStatus.label,
+                isError: voiceStatus.isError,
+                isBusy: voiceStatus.status === 'connecting',
+                // READY and ERROR both have nothing in flight to interrupt —
+                // repurpose the same control to end the session outright
+                // (dismissing an error this way is the ONLY way back to
+                // normal typing, since VoiceWidget deliberately keeps an
+                // error active/visible rather than auto-clearing it), so
+                // Stop is never a dead button while a voice session is open.
+                onStop: (voiceStatus.canRecord || voiceStatus.status === 'error') ? onVoiceEndSession : onVoiceStop,
+                micActive: voiceStatus.canRecord,
+                onMic: voiceStatus.canRecord ? onVoiceToggleRecording : null,
+            }
+            : null;
 
     const activeCount = selectedTools.length + selectedMcpServers.length;
     const currentModel = MODELS.find(m => m.id === selectedModel) || MODELS[0];
@@ -201,34 +357,43 @@ const MessageInputComponent = ({
                         </div>
                     )}
 
-                    {/* Text input */}
-                    <textarea
-                        ref={textareaRef}
-                        value={message}
-                        onChange={(e) => setMessage(e.target.value)}
-                        onKeyDown={handleKeyDown}
-                        placeholder="Message AgentX…"
-                        disabled={disabled}
-                        rows={1}
-                        className="w-full resize-none outline-none bg-transparent text-[15px] leading-relaxed px-4 pt-3.5 pb-2"
-                        style={{ color: 'var(--text-primary)', maxHeight: '200px' }}
-                    />
-
                     {/* Hidden file inputs — one general, one image-only. Both feed
-                        the same handler, so upload behaviour is unchanged. */}
+                        the same handler, so upload behaviour is unchanged. Kept
+                        outside the idle/dictating split below since they're
+                        invisible regardless and other code holds refs to them. */}
                     <input type="file" ref={fileInputRef} onChange={handleFileSelect} multiple className="hidden"
                         accept="image/*,.pdf,.txt,.md,.json,.csv,.xlsx,.xls,.doc,.docx" />
                     <input type="file" ref={imageInputRef} onChange={handleFileSelect} multiple className="hidden"
                         accept="image/*" />
 
+                    {/* Text input — while a voice session (dictation OR full voice mode)
+                        is active, this SAME element shows its live status/transcript
+                        as content instead of typed text, matching the reference
+                        exactly (no separate panel takes over the composer). */}
+                    <textarea
+                        ref={textareaRef}
+                        value={activeVoice ? activeVoice.label : message}
+                        onChange={activeVoice ? undefined : (e) => setMessage(e.target.value)}
+                        onKeyDown={activeVoice ? undefined : handleKeyDown}
+                        placeholder="Message AgentX…"
+                        disabled={disabled || !!activeVoice}
+                        readOnly={!!activeVoice}
+                        rows={1}
+                        className={`w-full resize-none outline-none bg-transparent text-[15px] leading-relaxed px-4 pt-3.5 pb-2 ${activeVoice ? 'italic' : ''}`}
+                        style={{ color: activeVoice?.isError ? 'var(--danger, #dc2626)' : 'var(--text-primary)', maxHeight: '200px' }}
+                    />
+
                     {/* Control row */}
                     <div className="flex items-center gap-1.5 px-2.5 pb-2.5 pt-1">
 
-                        {/* + attach */}
+                        {/* + attach — stays visible during an active voice session too,
+                            matching the reference (only the mic/model/tools cluster on
+                            the right changes). Disabled rather than hidden, since an
+                            attachment genuinely can't apply to a voice turn. */}
                         <div className="relative">
-                            <button type="button" title="Attach"
+                            <button type="button" title="Attach" disabled={!!activeVoice}
                                 onClick={() => toggleMenu('plus')}
-                                className={`ax-cbtn w-8 justify-center px-0 ${openMenu === 'plus' ? 'is-open' : ''}`}>
+                                className={`ax-cbtn w-8 justify-center px-0 disabled:opacity-40 ${openMenu === 'plus' ? 'is-open' : ''}`}>
                                 <Icon d={P.plus} className="w-[18px] h-[18px]" />
                             </button>
                             {openMenu === 'plus' && (
@@ -276,7 +441,15 @@ const MessageInputComponent = ({
                             )}
                         </div>
 
-                        {/* Tools */}
+                        {/* Tools + Agentic RAG — hidden during an active voice session,
+                            matching the reference (neither appears in any of its
+                            Listening/Processing/speaking states). The tool/RAG
+                            SELECTION itself still applies to voice turns (VoiceWidget
+                            reads selectedTools/isRagEnabled directly) — only these two
+                            toggle buttons are hidden, nothing about what's enabled
+                            changes just because the bar is showing voice status. */}
+                        {!activeVoice && (
+                        <>
                         <div className="relative">
                             <button type="button"
                                 onClick={() => toggleMenu('tools')}
@@ -306,12 +479,13 @@ const MessageInputComponent = ({
                             )}
                         </div>
 
-                        {/* Agentic RAG */}
                         <button type="button" onClick={onToggleRag} title="Agentic RAG over your documents"
                             className={`ax-cbtn ${isRagEnabled ? 'is-on' : ''}`}>
                             <Icon d={P.book} className="w-[15px] h-[15px]" />
                             <span className="hidden md:inline">Agentic RAG</span>
                         </button>
+                        </>
+                        )}
 
                         {/* Model picker */}
                         <div className="relative ml-auto">
@@ -375,36 +549,152 @@ const MessageInputComponent = ({
                             )}
                         </div>
 
-                        {/* Send / Stop — becomes a Stop button while generating */}
-                        {isGenerating ? (
-                            <button
-                                type="button"
-                                onClick={onStop}
-                                title="Stop generating"
-                                className="w-[34px] h-[34px] flex-none rounded-[11px] grid place-items-center transition-transform active:scale-95"
-                                style={{ backgroundColor: 'var(--text-primary)', color: 'var(--bg-primary)' }}
-                            >
-                                <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 24 24">
-                                    <rect x="6" y="6" width="12" height="12" rx="2.5" />
-                                </svg>
-                            </button>
+                        {activeVoice?.kind === 'dictation' ? (
+                            <>
+                                {/* Inline waveform — real mic peak-amplitude samples
+                                    (dictationClient.js's onAudioLevel), not a canned
+                                    loop, rendered as a dotted/bar strip matching the
+                                    reference. Fills the space between the attach
+                                    cluster and the X/✓ pair. */}
+                                <div className="flex-1 flex items-center justify-center gap-[3px] h-5 px-1" aria-hidden="true">
+                                    {activeVoice.levels.map((lvl, i) => (
+                                        <span key={i} className="w-[3px] rounded-full flex-none"
+                                            style={{
+                                                height: `${Math.max(12, Math.min(100, lvl * 320))}%`,
+                                                backgroundColor: 'var(--text-tertiary)',
+                                                opacity: 0.4 + Math.min(0.6, lvl * 3),
+                                                transition: 'height 90ms ease-out, opacity 90ms ease-out',
+                                            }} />
+                                    ))}
+                                </div>
+
+                                {/* Dictation: X (discard) / ✓ (finalize + insert) — two
+                                    explicit buttons, matching the reference exactly.
+                                    X always works (bails out of connecting/recording/
+                                    transcribing alike). ✓ only does something while
+                                    actively recording — nothing to confirm yet during
+                                    connecting, and once transcribing you're already
+                                    waiting on the one thing ✓ would have triggered. */}
+                                <button type="button" onClick={activeVoice.onCancel} title="Cancel"
+                                    className="w-8 h-8 rounded-full grid place-items-center flex-none transition-transform active:scale-95"
+                                    style={{ backgroundColor: 'var(--surface-3)', color: 'var(--text-primary)' }}>
+                                    <Icon d={P.x} className="w-3.5 h-3.5" strokeWidth={2.4} />
+                                </button>
+                                <button type="button" onClick={activeVoice.onConfirm} disabled={!activeVoice.canConfirm} title="Done"
+                                    className="w-8 h-8 rounded-full grid place-items-center flex-none transition-transform active:scale-95 disabled:opacity-50"
+                                    style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}>
+                                    <Icon d={P.check} className="w-3.5 h-3.5" strokeWidth={2.8} />
+                                </button>
+                            </>
+                        ) : activeVoice?.kind === 'voice' ? (
+                            <>
+                                {/* Mic glyph — a real control (tap to start the next
+                                    utterance) only when voice mode is READY between
+                                    turns; decorative everywhere else (recording/
+                                    processing/speaking), since Stop is the one
+                                    functional control there. */}
+                                <button
+                                    type="button"
+                                    onClick={activeVoice.onMic || undefined}
+                                    disabled={!activeVoice.onMic}
+                                    title={activeVoice.onMic ? 'Tap to talk' : undefined}
+                                    className="ax-cbtn w-8 justify-center px-0 disabled:opacity-60"
+                                >
+                                    <svg className="w-[17px] h-[17px]" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+                                        <path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z" />
+                                        <path d="M19 10v2a7 7 0 01-14 0v-2M12 19v4" />
+                                    </svg>
+                                </button>
+
+                                {/* Stop — the ONE consolidated control for the ongoing
+                                    voice session, matching the reference's "••• Stop"
+                                    pill. Meaning is contextual (see activeVoice above):
+                                    recording -> finalize+send; thinking/speaking ->
+                                    interrupt; READY -> end the session (nothing else
+                                    left to stop). */}
+                                <button
+                                    type="button"
+                                    onClick={activeVoice.onStop}
+                                    disabled={activeVoice.isBusy}
+                                    title="Stop"
+                                    className="h-[34px] px-3.5 rounded-[11px] flex-none flex items-center gap-1.5 text-[13px] font-medium transition-transform active:scale-95 disabled:opacity-50"
+                                    style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
+                                >
+                                    <StopDots />
+                                    Stop
+                                </button>
+                            </>
                         ) : (
-                            <button
-                                type="submit"
-                                disabled={disabled || !message.trim()}
-                                title="Send"
-                                className="w-[34px] h-[34px] flex-none rounded-[11px] grid place-items-center transition-all active:scale-95 disabled:cursor-default"
-                                style={message.trim() && !disabled ? {
-                                    backgroundColor: 'var(--accent)',
-                                    color: 'var(--accent-ink)',
-                                    boxShadow: '0 2px 10px -3px var(--accent-line)'
-                                } : {
-                                    backgroundColor: 'var(--surface-3)',
-                                    color: 'var(--text-tertiary)'
-                                }}
-                            >
-                                <Icon d={P.send} className="w-[15px] h-[15px]" strokeWidth={2.2} />
-                            </button>
+                            <>
+                                {/* Dictate — voice-to-TEXT into this box. Distinct from the
+                                    voice-mode button below: no agent call, no spoken
+                                    reply, just transcription. Hidden while a message is
+                                    generating, same as Send, since there's nothing to
+                                    dictate INTO. */}
+                                {!isGenerating && (
+                                    <button
+                                        type="button"
+                                        onClick={startDictation}
+                                        disabled={disabled}
+                                        title="Dictate"
+                                        className="ax-cbtn w-8 justify-center px-0 disabled:opacity-50"
+                                    >
+                                        <svg className="w-[17px] h-[17px]" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+                                            <path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z" />
+                                            <path d="M19 10v2a7 7 0 01-14 0v-2M12 19v4" />
+                                        </svg>
+                                    </button>
+                                )}
+
+                                {/* Voice mode — the full speech-to-speech agent. Opens
+                                    VoiceWidget's active session (ChatPage owns the ref
+                                    and drives it imperatively — VoiceWidget itself
+                                    renders nothing); this button is just the entry point. */}
+                                {!isGenerating && onOpenVoiceMode && (
+                                    <button
+                                        type="button"
+                                        onClick={onOpenVoiceMode}
+                                        title="Use voice mode"
+                                        className="ax-cbtn w-8 justify-center px-0"
+                                    >
+                                        <svg className="w-[17px] h-[17px]" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" viewBox="0 0 24 24">
+                                            <path d="M4 10v4M8 6v12M12 3v18M16 6v12M20 10v4" />
+                                        </svg>
+                                    </button>
+                                )}
+
+                                {/* Send / Stop — becomes a Stop button while generating */}
+                                {isGenerating ? (
+                                    <button
+                                        type="button"
+                                        onClick={onStop}
+                                        title="Stop generating"
+                                        className="w-[34px] h-[34px] flex-none rounded-[11px] grid place-items-center transition-transform active:scale-95"
+                                        style={{ backgroundColor: 'var(--text-primary)', color: 'var(--bg-primary)' }}
+                                    >
+                                        <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 24 24">
+                                            <rect x="6" y="6" width="12" height="12" rx="2.5" />
+                                        </svg>
+                                    </button>
+                                ) : (
+                                    <button
+                                        type="submit"
+                                        disabled={disabled || !message.trim()}
+                                        title="Send"
+                                        className="w-[34px] h-[34px] flex-none rounded-[11px] grid place-items-center transition-all active:scale-95 disabled:cursor-default"
+                                        style={message.trim() && !disabled ? {
+                                            backgroundColor: 'var(--accent)',
+                                            color: 'var(--accent-ink)',
+                                            boxShadow: '0 2px 10px -3px var(--accent-line)'
+                                        } : {
+                                            backgroundColor: 'var(--surface-3)',
+                                            color: 'var(--text-tertiary)'
+                                        }}
+                                    >
+                                        <Icon d={P.send} className="w-[15px] h-[15px]" strokeWidth={2.2} />
+                                    </button>
+                                )}
+                            </>
                         )}
                     </div>
                 </div>
