@@ -128,6 +128,8 @@ export const VoiceWidget = forwardRef(function VoiceWidget(
             }
         } else if (event.type === 'skill_used') {
             tl.push({ type: 'skill', ...event.data });
+        } else if (event.type === 'files_created') {
+            tl.push({ type: 'files_created', files: event.data.files });
         }
         return tl;
     };
@@ -149,6 +151,11 @@ export const VoiceWidget = forwardRef(function VoiceWidget(
             const last = { ...updated[i] };
             last.timeline = appendTimeline(last.timeline || [], event);
             if (event.type === 'text') last.content = (last.content || '') + event.content;
+            // Message-level files_created (not just the timeline entry) is
+            // what actually drives the file/download card elsewhere — set it
+            // live here instead of only in finalizeAssistant, so it doesn't
+            // wait for the whole turn (including trailing audio) to finish.
+            if (event.type === 'files_created') last.files_created = event.data.files;
             updated[i] = last;
             return updated;
         });
@@ -295,6 +302,10 @@ export const VoiceWidget = forwardRef(function VoiceWidget(
                 patchAssistant({ type: 'tool_output', data: { name, result } });
                 activeToolRef.current = '';
                 emitStatus();
+            },
+            onFilesCreated: (files) => {
+                ensureAssistant();
+                patchAssistant({ type: 'files_created', data: { files } });
             },
             onDone: (msg) => {
                 activeToolRef.current = '';

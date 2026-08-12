@@ -63,8 +63,8 @@ function floatTo16BitPCM(float32Array) {
 }
 
 export class VoiceClient {
-    constructor({ onTranscriptPartial, onTranscriptFinal, onAudioStart, onDone, onInterrupted, onError, onCreditBlocked, onOpen, onClose, onToolStart, onToolEnd, onTextDelta, onSkill, onStopped } = {}) {
-        this.callbacks = { onTranscriptPartial, onTranscriptFinal, onAudioStart, onDone, onInterrupted, onError, onCreditBlocked, onOpen, onClose, onToolStart, onToolEnd, onTextDelta, onSkill, onStopped };
+    constructor({ onTranscriptPartial, onTranscriptFinal, onAudioStart, onDone, onInterrupted, onError, onCreditBlocked, onOpen, onClose, onToolStart, onToolEnd, onTextDelta, onSkill, onStopped, onFilesCreated } = {}) {
+        this.callbacks = { onTranscriptPartial, onTranscriptFinal, onAudioStart, onDone, onInterrupted, onError, onCreditBlocked, onOpen, onClose, onToolStart, onToolEnd, onTextDelta, onSkill, onStopped, onFilesCreated };
 
         this.ws = null;
         this.captureCtx = null;
@@ -161,6 +161,13 @@ export class VoiceClient {
                 break;
             case 'tool_end':
                 this.callbacks.onToolEnd?.(msg.name, msg.result);
+                break;
+            // Sent as soon as the agent's own work (text + tool calls) is
+            // done, which can be well before the trailing audio finishes
+            // (TTS lags behind text) — lets a file/download show up without
+            // waiting for the whole turn's speech to end.
+            case 'files_created':
+                this.callbacks.onFilesCreated?.(msg.files);
                 break;
             case 'stopped':
                 // Sent when the SERVER cuts a turn short — credit cap or the
