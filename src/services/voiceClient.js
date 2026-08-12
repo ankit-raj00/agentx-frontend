@@ -69,6 +69,23 @@ const REFILL_S = 0.5;
 // End-of-turn does not depend on this timer anyway — the 'done' event drains
 // the buffer immediately, so short replies never wait on it.
 const BUFFER_FLUSH_MS = 1000;
+
+// ── Connection watchdog ──────────────────────────────────────────────────
+// The server sends {"type":"ping"} every 10s (routes/voice_routes.py). If
+// nothing at all arrives for this long, the socket is treated as dead.
+//
+// This exists because a dropped voice connection does NOT reliably surface
+// as a close event: mobile carrier NAT and proxies drop long-idle sockets
+// half-open, so the server sees the client vanish while the browser still
+// thinks it is connected. Observed in production on a tool-heavy turn (three
+// analyze_image calls, 7-8s each, nothing sent in between): the server
+// logged the disconnect and the UI sat on "AgentX is speaking..." forever,
+// waiting on a socket that no longer existed.
+//
+// Generous relative to the 10s heartbeat — several heartbeats must be missed
+// before giving up, so ordinary jitter or a brief background/lock-screen
+// stall never trips it.
+const WATCHDOG_TIMEOUT_MS = 35000;
 // ScriptProcessorNode buffer size — smaller = lower latency but more
 // overhead. 4096 is the common middle ground for speech capture.
 const CAPTURE_BUFFER_SIZE = 4096;
@@ -171,6 +188,32 @@ export class VoiceClient {
         this.isConnected = false;
         this._chunksSent = 0;
         this._bytesSent = 0;
+        this._watchdogTimer = null;
+    }
+
+    /** Restarted on EVERY inbound frame (audio, event, or the server's
+     *  heartbeat ping). Firing means nothing has arrived for
+     *  WATCHDOG_TIMEOUT_MS, i.e. the connection is gone even though no close
+     *  event was ever delivered. */
+    _kickWatchdog() {
+        if (this._watchdogTimer) clearTimeout(this._watchdogTimer);
+        this._watchdogTimer = setTimeout(() => {
+            this._watchdogTimer = null;
+            if (!this.isConnected) return;
+            this._stopPlayback();
+            this.callbacks.onError?.('Connection lost. Please try again.');
+            // close() fires onclose, which resets UI state — without this the
+            // widget would stay stuck mid-turn, which is the exact bug this
+            // watchdog exists to end.
+            try { this.ws?.close(); } catch { /* already closing */ }
+        }, WATCHDOG_TIMEOUT_MS);
+    }
+
+    _clearWatchdog() {
+        if (this._watchdogTimer) {
+            clearTimeout(this._watchdogTimer);
+            this._watchdogTimer = null;
+        }
     }
 
     connect(conversationId, { enabledTools, mcpServerIds } = {}) {
@@ -189,6 +232,7 @@ export class VoiceClient {
 
             this.ws.onopen = () => {
                 this.isConnected = true;
+                this._kickWatchdog();
                 this.callbacks.onOpen?.();
                 resolve();
             };
@@ -198,6 +242,7 @@ export class VoiceClient {
             };
             this.ws.onclose = () => {
                 this.isConnected = false;
+                this._clearWatchdog();
                 this.callbacks.onClose?.();
             };
             this.ws.onmessage = (event) => this._handleMessage(event);
@@ -205,6 +250,7 @@ export class VoiceClient {
     }
 
     disconnect() {
+        this._clearWatchdog();
         this.stopRecording();
         this._stopPlayback();
         this.ws?.close();
@@ -214,6 +260,8 @@ export class VoiceClient {
     }
 
     _handleMessage(event) {
+        // ANY inbound frame proves the connection is alive.
+        this._kickWatchdog();
         if (event.data instanceof ArrayBuffer) {
             this._playAudioChunk(event.data);
             return;
@@ -225,6 +273,11 @@ export class VoiceClient {
             return;
         }
         switch (msg.type) {
+            // Server heartbeat. Carries no data — its only job is to keep
+            // the socket from looking idle to intermediaries, and to reset
+            // the watchdog above. Silently ignored beyond that.
+            case 'ping':
+                break;
             case 'transcript_partial':
                 this.callbacks.onTranscriptPartial?.(msg.text);
                 break;
