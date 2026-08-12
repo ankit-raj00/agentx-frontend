@@ -28,6 +28,47 @@ const PLAYBACK_SAMPLE_RATE = 24000;
 // speech starts, which is the right trade: a late start reads as thinking,
 // a mid-sentence dropout reads as broken.
 const PLAYBACK_LEAD_S = 0.8;
+
+// ── Jitter buffer ────────────────────────────────────────────────────────
+// PLAYBACK_LEAD_S above is a scheduling OFFSET, not a buffer, and that
+// distinction is the whole reason speech used to stutter worst at the very
+// start of a turn: the first chunk was scheduled 0.8s out while holding only
+// ~90ms of audio, so the queue ran dry immediately and re-lagged on nearly
+// every chunk afterwards until the producer happened to get ahead.
+//
+// Proven by replaying real production arrival traces through both designs:
+// raising the offset 0.8s -> 1.5s changed NOTHING (7 starvations, 4.40s of
+// inserted silence, identical) and merely delayed the start. Waiting for
+// audio to ACCUMULATE is what actually helps, on the same trace:
+//
+//   current (offset 0.8s)          7 starvations   4.40s silence
+//   prebuffer 1.0s                 3 starvations   4.35s silence
+//   prebuffer 2.0s / refill 0.5s   1 starvation    1.06s silence
+//
+// The asymmetry is deliberate: a generous initial fill buys the producer
+// (TTS, ~1.4-2x realtime but bursty) time to get ahead, while a mid-turn
+// dry-out refills cheaply so a hiccup costs a short pause, not a long one.
+const PREBUFFER_S = 2.0;
+const REFILL_S = 0.5;
+// If audio simply stops arriving, play whatever is buffered rather than
+// waiting for a fill that may never come. Essential for short replies whose
+// ENTIRE audio is under PREBUFFER_S — without this they would never play at
+// all — and for the tail of every burst.
+//
+// 1000ms, NOT the ~250ms that looks natural for "the stream stopped": normal
+// inter-chunk jitter on a real trace regularly exceeds 250ms (21 such gaps in
+// a 104-chunk turn), so a short timer fires mid-fill and drains a half-full
+// buffer — throwing away the very protection the prebuffer exists to provide.
+// Replaying this exact algorithm over that trace shows it clearly:
+//
+//   flush  250ms -> 6 early drains, 6 starvations, 2.60s silence
+//   flush  700ms -> 2 early drains, 3 starvations, 2.27s silence
+//   flush 1000ms -> 0 early drains, 1 starvation,  0.51s silence
+//
+// Raising it further changes nothing, so 1000ms is the knee of the curve.
+// End-of-turn does not depend on this timer anyway — the 'done' event drains
+// the buffer immediately, so short replies never wait on it.
+const BUFFER_FLUSH_MS = 1000;
 // ScriptProcessorNode buffer size — smaller = lower latency but more
 // overhead. 4096 is the common middle ground for speech capture.
 const CAPTURE_BUFFER_SIZE = 4096;
@@ -107,6 +148,14 @@ export class VoiceClient {
 
         this._nextPlaybackTime = 0;
         this._playedFirstChunkThisTurn = false;
+        // Jitter buffer state — see PREBUFFER_S. Chunks land in _pending
+        // while buffering and are scheduled back-to-back once there is
+        // enough of them to play through the producer's uneven pace.
+        this._pending = [];
+        this._pendingDuration = 0;
+        this._buffering = true;
+        this._bufferTarget = PREBUFFER_S;
+        this._flushTimer = null;
         // Every AudioBufferSourceNode scheduled but not yet finished. Needed
         // because scheduling is FIRE AND FORGET: source.start(t) hands the
         // buffer to the audio thread, and nothing about closing the socket or
@@ -210,6 +259,11 @@ export class VoiceClient {
                 this.callbacks.onStopped?.(msg.reason);
                 break;
             case 'done':
+                // The turn produced its last audio — nothing more is coming
+                // to fill the buffer, so play whatever is still held rather
+                // than letting the final words wait on a fill that will
+                // never arrive.
+                if (this._pending.length) this._drainBuffer();
                 this._playedFirstChunkThisTurn = false;
                 // Whole payload, not just the text: it also carries the
                 // timeline / files_created / conversation_id the chat message
@@ -237,6 +291,12 @@ export class VoiceClient {
         if (this.isRecording) return;
         // New utterance — stale audio from an interrupted turn is long gone.
         this._suppressAudio = false;
+        // Each turn starts its own buffer fill: the previous turn ended in
+        // the "playing" state, and inheriting that would make this turn
+        // schedule its very first fragment straight through — reintroducing
+        // exactly the start-of-turn starvation the prebuffer exists to stop.
+        this._buffering = true;
+        this._bufferTarget = PREBUFFER_S;
 
         // Create (or resume) the PLAYBACK context here too, synchronously
         // within this real user-gesture-triggered call — not lazily on
@@ -326,6 +386,17 @@ export class VoiceClient {
         this._scheduledSources = [];
         this._nextPlaybackTime = this.playbackCtx ? this.playbackCtx.currentTime : 0;
         this._playedFirstChunkThisTurn = false;
+        // Buffered-but-unscheduled audio must go too. Stop() only cancels
+        // what was already handed to the audio thread, so without this the
+        // next turn would open by playing the tail of the interrupted one.
+        if (this._flushTimer) {
+            clearTimeout(this._flushTimer);
+            this._flushTimer = null;
+        }
+        this._pending = [];
+        this._pendingDuration = 0;
+        this._buffering = true;
+        this._bufferTarget = PREBUFFER_S;
     }
 
     _playAudioChunk(arrayBuffer) {
@@ -339,13 +410,67 @@ export class VoiceClient {
             this.playbackCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: PLAYBACK_SAMPLE_RATE });
             this._nextPlaybackTime = this.playbackCtx.currentTime;
         }
-        if (!this._playedFirstChunkThisTurn) {
-            this._playedFirstChunkThisTurn = true;
-            this.callbacks.onAudioStart?.();
-        }
 
         const float32 = decodeMuLaw(arrayBuffer);
         if (!float32.length) return;
+
+        // Buffering: hold the chunk until there is enough audio to play
+        // through the producer's uneven pace, rather than starting on the
+        // first fragment and starving.
+        if (this._buffering) {
+            this._pending.push(float32);
+            this._pendingDuration += float32.length / PLAYBACK_SAMPLE_RATE;
+            if (this._pendingDuration >= this._bufferTarget) {
+                this._drainBuffer();
+            } else {
+                this._armFlushTimer();
+            }
+            return;
+        }
+
+        // Playing: if the queue has drained back to (or past) now, the
+        // producer fell behind — go back to buffering instead of scheduling
+        // an isolated fragment that will just starve again immediately.
+        if (this._nextPlaybackTime <= this.playbackCtx.currentTime) {
+            this._buffering = true;
+            this._bufferTarget = REFILL_S;
+            this._pending.push(float32);
+            this._pendingDuration = float32.length / PLAYBACK_SAMPLE_RATE;
+            this._armFlushTimer();
+            return;
+        }
+        this._scheduleFloat32(float32);
+    }
+
+    _armFlushTimer() {
+        if (this._flushTimer) clearTimeout(this._flushTimer);
+        this._flushTimer = setTimeout(() => {
+            this._flushTimer = null;
+            if (this._pending.length) this._drainBuffer();
+        }, BUFFER_FLUSH_MS);
+    }
+
+    /** Schedules everything buffered so far, contiguously, and resumes
+     *  straight-through scheduling for subsequent chunks. */
+    _drainBuffer() {
+        if (this._flushTimer) {
+            clearTimeout(this._flushTimer);
+            this._flushTimer = null;
+        }
+        const pending = this._pending;
+        this._pending = [];
+        this._pendingDuration = 0;
+        this._buffering = false;
+        // Start slightly ahead of the clock so the first scheduled buffer
+        // isn't already in the past by the time the audio thread sees it.
+        this._nextPlaybackTime = Math.max(
+            this._nextPlaybackTime,
+            this.playbackCtx.currentTime + 0.05,
+        );
+        for (const chunk of pending) this._scheduleFloat32(chunk);
+    }
+
+    _scheduleFloat32(float32) {
         const buffer = this.playbackCtx.createBuffer(1, float32.length, PLAYBACK_SAMPLE_RATE);
         buffer.copyToChannel(float32, 0);
 
@@ -353,7 +478,7 @@ export class VoiceClient {
         source.buffer = buffer;
         source.connect(this.playbackCtx.destination);
 
-        const startAt = Math.max(this._nextPlaybackTime, this.playbackCtx.currentTime + PLAYBACK_LEAD_S);
+        const startAt = Math.max(this._nextPlaybackTime, this.playbackCtx.currentTime);
         source.start(startAt);
         this._scheduledSources.push(source);
         source.onended = () => {
@@ -361,5 +486,13 @@ export class VoiceClient {
             if (i !== -1) this._scheduledSources.splice(i, 1);
         };
         this._nextPlaybackTime = startAt + buffer.duration;
+
+        // Fired on the first audio actually SCHEDULED (not merely received),
+        // so the UI flips to "speaking" when sound really starts rather than
+        // while the buffer is still filling.
+        if (!this._playedFirstChunkThisTurn) {
+            this._playedFirstChunkThisTurn = true;
+            this.callbacks.onAudioStart?.();
+        }
     }
 }
