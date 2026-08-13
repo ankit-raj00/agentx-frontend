@@ -25,6 +25,7 @@ const P = {
     sun: 'M12 16a4 4 0 100-8 4 4 0 000 8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',
     moon: 'M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z',
     download: 'M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2',
+    mic: 'M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3zM19 10v2a7 7 0 01-14 0v-2M12 19v4M8 23h8',
 };
 
 const gridStyle = {
@@ -81,13 +82,8 @@ export const LandingPage = () => {
                 }}
             >
                 <div className="max-w-[1120px] mx-auto px-7 h-[62px] flex items-center gap-6">
-                    <Link to="/" className="flex items-center gap-2.5">
-                        <span
-                            className="w-[26px] h-[26px] rounded-[8px] grid place-items-center flex-none"
-                            style={{ background: 'linear-gradient(145deg, var(--accent), var(--violet))', color: 'var(--accent-ink)' }}
-                        >
-                            <Icon d={P.mark} className="w-3.5 h-3.5" strokeWidth={2.4} />
-                        </span>
+                    <Link to="/" className="flex items-center gap-2">
+                        <img src="/logo-mark.png" alt="" className="h-[26px] w-[26px] object-contain flex-none" />
                         <b className="text-[15.5px] font-semibold tracking-[-0.025em]">AgentX</b>
                     </Link>
 
@@ -131,19 +127,6 @@ export const LandingPage = () => {
                 <div className="absolute inset-0 pointer-events-none" style={gridStyle} />
 
                 <div className="relative max-w-[1120px] mx-auto px-7 text-center">
-                    <div
-                        className="inline-flex items-center gap-2.5 text-[12.5px] rounded-full border pl-1.5 pr-3.5 py-1.5 mb-7"
-                        style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border-color)', color: 'var(--text-secondary)', boxShadow: 'var(--shadow-1)' }}
-                    >
-                        <span
-                            className="text-[10.5px] font-semibold uppercase tracking-[0.05em] rounded-full px-2 py-0.5 border"
-                            style={{ color: 'var(--accent)', backgroundColor: 'var(--accent-soft)', borderColor: 'var(--accent-line)' }}
-                        >
-                            v3
-                        </span>
-                        Single-agent LangGraph runtime · now with skills
-                    </div>
-
                     <h1 className="font-semibold tracking-[-0.038em] leading-[1.03] mb-6"
                         style={{ fontSize: 'clamp(40px, 6.1vw, 72px)' }}>
                         Most chatbots can talk.<br />
@@ -175,7 +158,7 @@ export const LandingPage = () => {
                     </div>
 
                     <div className="flex flex-wrap gap-5 justify-center text-[12.5px]" style={{ color: 'var(--text-tertiary)' }}>
-                        {['No credit card', 'Isolated sandbox per user', 'Your keys, your data'].map(t => (
+                        {['No credit card', 'Isolated sandbox per user'].map(t => (
                             <span key={t} className="flex items-center gap-1.5">
                                 <Icon d={P.check} className="w-3.5 h-3.5" strokeWidth={2.2} />
                                 {t}
@@ -440,6 +423,15 @@ export const LandingPage = () => {
                                 them into every new chat.
                             </p>
                         </Card>
+
+                        <Card span="lg:col-span-2">
+                            <CardIcon d={P.mic} tone="violet" />
+                            <h3 className="text-[16.5px] font-semibold tracking-[-0.02em] mb-1.5">Live voice mode</h3>
+                            <p className="text-[13.8px] leading-[1.62]" style={{ color: 'var(--text-secondary)' }}>
+                                Talk to the same agent out loud — same tools, same sandbox, same memory — with a
+                                live transcript alongside the conversation.
+                            </p>
+                        </Card>
                     </div>
                 </div>
             </section>
@@ -524,35 +516,6 @@ export const LandingPage = () => {
                 </div>
             </section>
 
-            {/* ───────── Roadmap ───────── */}
-            <section className="pb-24">
-                <div className="max-w-[1120px] mx-auto px-7">
-                    <div className="flex items-center gap-2 text-[11.5px] font-semibold uppercase tracking-[0.07em] mb-6 justify-center" style={{ color: 'var(--text-tertiary)' }}>
-                        <span className="w-[22px] h-px" style={{ backgroundColor: 'var(--border-strong)' }} />
-                        On the roadmap
-                        <span className="w-[22px] h-px" style={{ backgroundColor: 'var(--border-strong)' }} />
-                    </div>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 max-w-[720px] mx-auto">
-                        {[
-                            ['Voice mode', 'Real-time voice conversations for hands-free interaction.'],
-                            ['Saved prompts', 'Store and reuse your favourite prompts for repeatable workflows.'],
-                        ].map(([title, body]) => (
-                            <div key={title} className="rounded-[16px] border p-5"
-                                style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--surface-2)' }}>
-                                <div className="flex items-center gap-2 mb-1.5">
-                                    <h4 className="text-[14.5px] font-semibold tracking-[-0.018em]">{title}</h4>
-                                    <span className="text-[9.5px] font-semibold uppercase tracking-wider rounded px-1.5 py-px border"
-                                        style={{ color: 'var(--violet)', backgroundColor: 'var(--violet-soft)', borderColor: 'var(--violet-line)' }}>
-                                        soon
-                                    </span>
-                                </div>
-                                <p className="text-[13px] leading-[1.6]" style={{ color: 'var(--text-secondary)' }}>{body}</p>
-                            </div>
-                        ))}
-                    </div>
-                </div>
-            </section>
-
             {/* ───────── Final CTA ───────── */}
             <section className="pb-24">
                 <div className="max-w-[1120px] mx-auto px-7">
@@ -593,11 +556,8 @@ export const LandingPage = () => {
             <footer className="border-t py-11" style={{ borderColor: 'var(--border-color)' }}>
                 <div className="max-w-[1120px] mx-auto px-7 flex flex-wrap gap-6 items-start">
                     <div className="flex-1 min-w-[220px]">
-                        <div className="flex items-center gap-2.5 mb-3">
-                            <span className="w-[26px] h-[26px] rounded-[8px] grid place-items-center flex-none"
-                                style={{ background: 'linear-gradient(145deg, var(--accent), var(--violet))', color: 'var(--accent-ink)' }}>
-                                <Icon d={P.mark} className="w-3.5 h-3.5" strokeWidth={2.4} />
-                            </span>
+                        <div className="flex items-center gap-2 mb-3">
+                            <img src="/logo-mark.png" alt="" className="h-[26px] w-[26px] object-contain flex-none" />
                             <b className="text-[15.5px] font-semibold tracking-[-0.025em]">AgentX</b>
                         </div>
                         <p className="text-[13.3px] max-w-[34ch]" style={{ color: 'var(--text-secondary)' }}>
