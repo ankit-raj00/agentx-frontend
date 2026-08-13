@@ -7,7 +7,6 @@ const Icon = ({ d, className = 'w-4 h-4', strokeWidth = 1.9 }) => (
     </svg>
 );
 
-const MARK = 'M4 17l6-6-6-6M12 19h8';
 const BACK = 'M19 12H5M12 19l-7-7 7-7';
 
 const LegalLayout = ({ title, updated, children }) => (
@@ -17,11 +16,8 @@ const LegalLayout = ({ title, updated, children }) => (
             style={{ backgroundColor: 'var(--glass)', backdropFilter: 'blur(16px) saturate(150%)', borderColor: 'var(--border-color)' }}
         >
             <div className="max-w-[860px] mx-auto px-6 h-14 flex items-center justify-between">
-                <Link to="/" className="flex items-center gap-2.5">
-                    <span className="w-6 h-6 rounded-[7px] grid place-items-center flex-none"
-                        style={{ background: 'linear-gradient(145deg, var(--accent), var(--violet))', color: 'var(--accent-ink)' }}>
-                        <Icon d={MARK} className="w-3 h-3" strokeWidth={2.4} />
-                    </span>
+                <Link to="/" className="flex items-center gap-2">
+                    <img src="/logo-mark.png" alt="" className="w-6 h-6 object-contain flex-none" />
                     <span className="text-[14.5px] font-semibold tracking-[-0.02em]">AgentX</span>
                 </Link>
                 <Link to="/" className="flex items-center gap-1.5 text-[13px] font-medium transition-colors hover:text-[var(--text-primary)]" style={{ color: 'var(--text-secondary)' }}>

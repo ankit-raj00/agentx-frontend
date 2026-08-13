@@ -17,18 +17,7 @@ const ChatWindowComponent = ({ messages, loading, onOpenArtifact }) => {
             {messages.length === 0 ? (
                 <div className="h-full flex items-center justify-center px-6">
                     <div className="text-center max-w-lg mx-auto">
-                        <div
-                            className="w-12 h-12 rounded-[14px] grid place-items-center mx-auto mb-5 border"
-                            style={{
-                                backgroundColor: 'var(--accent-soft)',
-                                borderColor: 'var(--accent-line)',
-                                color: 'var(--accent)'
-                            }}
-                        >
-                            <svg className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
-                                <path d="M4 17l6-6-6-6M12 19h8" />
-                            </svg>
-                        </div>
+                        <img src="/logo-mark.png" alt="" className="w-12 h-12 object-contain mx-auto mb-5" />
                         <h1 className="text-[26px] font-semibold tracking-[-0.03em] mb-2.5" style={{ color: 'var(--text-primary)' }}>
                             What should we work on?
                         </h1>

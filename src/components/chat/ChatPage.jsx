@@ -536,22 +536,16 @@ export const ChatPage = () => {
                     {/* Brand + rail actions */}
                     <div className="px-3 pt-3.5 pb-2">
                         <div className="flex items-center justify-between px-1 pb-3.5">
-                            <div className="flex items-center gap-2.5">
-                                <div
-                                    className="w-6 h-6 rounded-[7px] grid place-items-center flex-none"
-                                    style={{
-                                        background: 'linear-gradient(145deg, var(--accent), var(--violet))',
-                                        color: 'var(--accent-ink)'
-                                    }}
-                                >
-                                    <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
-                                        <path d="M4 17l6-6-6-6M12 19h8" />
-                                    </svg>
-                                </div>
+                            <button
+                                onClick={() => navigate('/')}
+                                className="flex items-center gap-2 rounded-[8px] -ml-1 pl-1 pr-1.5 py-0.5 transition-colors hover:bg-[var(--hover-bg)]"
+                                title="Go to AgentX home"
+                            >
+                                <img src="/logo-mark.png" alt="" className="w-6 h-6 object-contain flex-none" />
                                 <span className="text-[14.5px] font-semibold tracking-[-0.02em]" style={{ color: 'var(--text-primary)' }}>
                                     AgentX
                                 </span>
-                            </div>
+                            </button>
 
                             <div className="flex items-center gap-0.5">
                                 <button
