@@ -1,7 +1,7 @@
 import { useEffect, useRef, memo } from 'react';
 import { Message } from './Message';
 
-const ChatWindowComponent = ({ messages, loading, onOpenArtifact }) => {
+const ChatWindowComponent = ({ messages, loading, onOpenArtifact, conversationId, onRetry }) => {
     const messagesEndRef = useRef(null);
 
     const scrollToBottom = () => {
@@ -30,7 +30,19 @@ const ChatWindowComponent = ({ messages, loading, onOpenArtifact }) => {
             ) : (
                 <div className="max-w-3xl mx-auto w-full py-6 px-4">
                     {messages.map((msg, index) => (
-                        <Message key={index} message={msg} onOpenArtifact={onOpenArtifact} />
+                        // Key by _id where we have one: retry swaps the last
+                        // message for a new object at the same index, and a
+                        // bare index key would make React reuse that DOM node,
+                        // carrying the old message's action-bar state (an open
+                        // dislike box, a lit-up rating) onto the new response.
+                        <Message
+                            key={msg._id || `idx-${index}`}
+                            message={msg}
+                            onOpenArtifact={onOpenArtifact}
+                            conversationId={conversationId}
+                            isLast={index === messages.length - 1}
+                            onRetry={onRetry}
+                        />
                     ))}
                     {loading && (
                         <div className="flex items-center gap-2 py-3 pl-[32px]">

@@ -7,6 +7,7 @@ import 'katex/dist/katex.min.css';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { oneDark, oneLight } from 'react-syntax-highlighter/dist/esm/styles/prism';
 import { useTheme } from '../../context/ThemeContext';
+import { chatService } from '../../services/chat';
 import { API_BASE_URL } from '../../config';
 import { MermaidDiagram } from './MermaidDiagram';
 
@@ -752,6 +753,160 @@ const AttachmentChips = ({ attachments, onOpenArtifact }) => (
     </div>
 );
 
+
+// Plain text of an assistant message, for copy + read-aloud. Mirrors the
+// render-time fallback below: messages with a timeline keep their final answer
+// as the last 'text' node, older ones only have .content.
+function getMessageText(message) {
+    if (message.content && message.content.trim()) return message.content;
+    const texts = (message.timeline || []).filter(e => e.type === 'text' && e.content);
+    return texts.length ? texts[texts.length - 1].content : '';
+}
+
+const ActionButton = ({ onClick, title, active, children }) => (
+    <button
+        onClick={onClick}
+        title={title}
+        aria-label={title}
+        className="p-1.5 rounded-[7px] transition-colors hover:bg-[var(--hover-bg)]"
+        style={{ color: active ? 'var(--accent)' : 'var(--text-tertiary)' }}
+    >
+        {children}
+    </button>
+);
+
+const ICONS = {
+    copy: ['M8 4v12a2 2 0 002 2h8a2 2 0 002-2V7.24a2 2 0 00-.6-1.43l-3.32-3.24A2 2 0 0014.69 2H10a2 2 0 00-2 2z', 'M16 18v2a2 2 0 01-2 2H6a2 2 0 01-2-2V9a2 2 0 012-2h2'],
+    check: ['M20 6L9 17l-5-5'],
+    speak: ['M11 5L6 9H2v6h4l5 4V5z', 'M15.54 8.46a5 5 0 010 7.07', 'M19.07 4.93a10 10 0 010 14.14'],
+    stopSpeak: ['M11 5L6 9H2v6h4l5 4V5z', 'M22 9l-6 6', 'M16 9l6 6'],
+    up: ['M14 9V5a3 3 0 00-3-3l-4 9v11h11.28a2 2 0 002-1.7l1.38-9a2 2 0 00-2-2.3z', 'M7 22H4a2 2 0 01-2-2v-7a2 2 0 012-2h3'],
+    down: ['M10 15v4a3 3 0 003 3l4-9V2H5.72a2 2 0 00-2 1.7l-1.38 9a2 2 0 002 2.3z', 'M17 2h2.67A2.31 2.31 0 0122 4v7a2.31 2.31 0 01-2.33 2H17'],
+    retry: ['M23 4v6h-6', 'M20.49 15a9 9 0 11-2.12-9.36L23 10'],
+};
+
+const Ico = ({ name }) => (
+    <svg className="w-[15px] h-[15px]" fill="none" stroke="currentColor" strokeWidth={1.8}
+        strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+        {ICONS[name].map((d, i) => <path key={i} d={d} />)}
+    </svg>
+);
+
+// Copy / read-aloud / rate / retry. Only rendered once a message is fully
+// persisted (it needs a real _id to rate or retry). Retry is deliberately
+// last-message-only — see ChatService.retry for why the backend enforces the
+// same restriction rather than trusting the UI to hide the button.
+const MessageActionBar = ({ message, conversationId, isLast, onRetry }) => {
+    const [copied, setCopied] = useState(false);
+    const [speaking, setSpeaking] = useState(false);
+    const [rating, setRating] = useState(message.rating ?? null);
+    const [showReason, setShowReason] = useState(false);
+    const [reason, setReason] = useState('');
+
+    // speechSynthesis is a global singleton — an utterance left running after
+    // this message unmounts would keep talking over whatever comes next.
+    useEffect(() => () => {
+        try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) { }
+    }, []);
+
+    const text = getMessageText(message);
+
+    const handleCopy = async () => {
+        try {
+            await navigator.clipboard.writeText(text);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 2000);
+        } catch (e) { console.error('Copy failed:', e); }
+    };
+
+    const handleSpeak = () => {
+        const synth = window.speechSynthesis;
+        if (!synth) return;
+        if (speaking) { synth.cancel(); setSpeaking(false); return; }
+        synth.cancel();                    // never stack utterances
+        const u = new SpeechSynthesisUtterance(text);
+        u.onend = () => setSpeaking(false);
+        u.onerror = () => setSpeaking(false);
+        setSpeaking(true);
+        synth.speak(u);
+    };
+
+    const send = async (next, why) => {
+        const prev = rating;
+        setRating(next);                   // optimistic
+        try {
+            await chatService.submitFeedback(conversationId, message._id, next, why || null);
+        } catch (e) {
+            setRating(prev);               // roll back if the write failed
+            console.error('Feedback failed:', e);
+        }
+    };
+
+    const handleUp = () => send(rating === 'up' ? null : 'up', null);
+
+    const handleDown = () => {
+        if (rating === 'down') { setShowReason(false); send(null, null); return; }
+        setShowReason(true);
+    };
+
+    const submitReason = (withReason) => {
+        setShowReason(false);
+        send('down', withReason ? (reason.trim() || null) : null);
+        setReason('');
+    };
+
+    return (
+        <div className="mt-1.5">
+            <div className="flex items-center gap-0.5 -ml-1.5">
+                <ActionButton onClick={handleCopy} title={copied ? 'Copied' : 'Copy'} active={copied}>
+                    <Ico name={copied ? 'check' : 'copy'} />
+                </ActionButton>
+                <ActionButton onClick={handleSpeak} title={speaking ? 'Stop' : 'Read aloud'} active={speaking}>
+                    <Ico name={speaking ? 'stopSpeak' : 'speak'} />
+                </ActionButton>
+                <ActionButton onClick={handleUp} title="Good response" active={rating === 'up'}>
+                    <Ico name="up" />
+                </ActionButton>
+                <ActionButton onClick={handleDown} title="Bad response" active={rating === 'down'}>
+                    <Ico name="down" />
+                </ActionButton>
+                {isLast && onRetry && (
+                    <ActionButton onClick={() => onRetry(message)} title="Try again">
+                        <Ico name="retry" />
+                    </ActionButton>
+                )}
+            </div>
+
+            {showReason && (
+                <div className="mt-2 p-2.5 rounded-[10px] border"
+                    style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border-color)' }}>
+                    <textarea
+                        autoFocus
+                        value={reason}
+                        onChange={(e) => setReason(e.target.value)}
+                        placeholder="Optional: what went wrong?"
+                        rows={2}
+                        className="w-full text-[13px] bg-transparent outline-none resize-none"
+                        style={{ color: 'var(--text-primary)' }}
+                    />
+                    <div className="flex items-center justify-end gap-1.5 mt-1.5">
+                        <button
+                            onClick={() => submitReason(false)}
+                            className="text-[12px] px-2 py-1 rounded-[7px] hover:bg-[var(--hover-bg)]"
+                            style={{ color: 'var(--text-tertiary)' }}
+                        >Skip</button>
+                        <button
+                            onClick={() => submitReason(true)}
+                            className="text-[12px] px-2.5 py-1 rounded-[7px] font-medium"
+                            style={{ backgroundColor: 'var(--accent)', color: '#fff' }}
+                        >Submit</button>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+};
+
 // Memoized: without this, EVERY message in the conversation re-renders on
 // EVERY stream event (each new token/tool-call/exec_output line creates a
 // new top-level `messages` array reference in ChatPage, and ChatWindow maps
@@ -760,7 +915,7 @@ const AttachmentChips = ({ attachments, onOpenArtifact }) => (
 // actively updating. React.memo's default shallow prop comparison correctly
 // skips re-rendering any message whose own object reference hasn't changed
 // (only the actively-streaming message gets a new one each event).
-const MessageComponent = ({ message, onOpenArtifact }) => {
+const MessageComponent = ({ message, onOpenArtifact, conversationId, isLast, onRetry }) => {
     const { isDark } = useTheme();
     const isUser = message.role === 'user';
 
@@ -910,6 +1065,17 @@ const MessageComponent = ({ message, onOpenArtifact }) => {
                             )
                         )}
                     </div>
+                )}
+
+                {/* Rating and retry both need a real persisted _id, so the bar
+                    only appears once the turn has finished and been saved. */}
+                {!message.streaming && message._id && conversationId && (
+                    <MessageActionBar
+                        message={message}
+                        conversationId={conversationId}
+                        isLast={isLast}
+                        onRetry={onRetry}
+                    />
                 )}
             </div>
         </div>

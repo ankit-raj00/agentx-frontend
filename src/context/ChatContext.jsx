@@ -119,6 +119,40 @@ export const ChatProvider = ({ children }) => {
         setMessages([]);
     }, []);
 
+    const renameConversation = useCallback(async (conversationId, title) => {
+        // Optimistic: the sidebar updates immediately and rolls back if the
+        // server rejects it (empty/too long, or not this user's conversation).
+        let previous = null;
+        setConversations(prev => prev.map(c => {
+            if (c.id !== conversationId) return c;
+            previous = c.title;
+            return { ...c, title };
+        }));
+        setCurrentConversation(prev =>
+            prev && prev.id === conversationId ? { ...prev, title } : prev
+        );
+
+        try {
+            const response = await fetch(`${API_BASE_URL}/conversations/${conversationId}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'include',
+                body: JSON.stringify({ title }),
+            });
+            if (!response.ok) throw new Error(`rename failed: ${response.status}`);
+        } catch (error) {
+            console.error('Failed to rename conversation:', error);
+            if (previous !== null) {
+                setConversations(prev => prev.map(c =>
+                    c.id === conversationId ? { ...c, title: previous } : c
+                ));
+                setCurrentConversation(prev =>
+                    prev && prev.id === conversationId ? { ...prev, title: previous } : prev
+                );
+            }
+        }
+    }, []);
+
     const deleteConversation = useCallback(async (conversationId) => {
         console.log('Deleting conversation:', conversationId);
         try {
@@ -176,6 +210,7 @@ export const ChatProvider = ({ children }) => {
         conversations,
         setConversations,
         deleteConversation,
+        renameConversation,
         selectedMcpServers,
         toggleMcpServer,
         selectedModel,
@@ -183,7 +218,7 @@ export const ChatProvider = ({ children }) => {
         selectedTools,
         setSelectedTools,
     }), [currentConversation, messages, addMessage, clearMessages, conversations,
-        deleteConversation, selectedMcpServers, toggleMcpServer, selectedModel, selectedTools]);
+        deleteConversation, renameConversation, selectedMcpServers, toggleMcpServer, selectedModel, selectedTools]);
 
     return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;
 };

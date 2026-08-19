@@ -57,11 +57,14 @@ async function _consumeSSE(response, onChunk) {
                 // being aborted), which is handled by the caller's catch
                 // block instead. Both end up marking the message stopped.
                 if (data.stopped) {
-                    onChunk({ type: 'stopped', reason: data.stop_reason });
+                    onChunk({ type: 'stopped', reason: data.stop_reason, message_id: data.message_id });
                 }
 
                 if (data.done) {
                     finalConversationId = data.conversation_id;
+                    // Real Mongo _id of the message just streamed — without it
+                    // the action bar (rate/retry) would be dead until reload.
+                    if (data.message_id) onChunk({ type: 'persisted', message_id: data.message_id });
                 }
             }
         }
@@ -164,6 +167,39 @@ export const chatService = {
     async stopGeneration(conversationId) {
         const response = await api.post(`/chat/${conversationId}/stop`);
         return response.data.stopped;
+    },
+
+    // Regenerate the conversation's most recent assistant response, replacing
+    // it in place. Same SSE wire format as sendMessageStream, so it reuses the
+    // identical _consumeSSE parser and the caller's identical onChunk wiring.
+    async retryMessage(conversationId, messageId, { model, enabledTools = [], mcpServerIds = [], selectedFiles = [] } = {}, onChunk, signal = undefined) {
+        const response = await fetch(`${API_BASE_URL}/chat/${conversationId}/messages/${messageId}/retry`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            signal,
+            body: JSON.stringify({
+                model: model ?? null,
+                enabled_tools: enabledTools,
+                mcp_server_ids: mcpServerIds,
+                selected_files: selectedFiles,
+            }),
+        });
+        return _consumeSSE(response, onChunk);
+    },
+
+    // Thumbs up/down on an assistant message. rating === null clears it.
+    async submitFeedback(conversationId, messageId, rating, reason = null) {
+        const response = await api.patch(
+            `/conversations/${conversationId}/messages/${messageId}/feedback`,
+            { rating, reason }
+        );
+        return response.data;
+    },
+
+    async renameConversation(conversationId, title) {
+        const response = await api.patch(`/conversations/${conversationId}`, { title });
+        return response.data;
     },
 
     async getConversations() {

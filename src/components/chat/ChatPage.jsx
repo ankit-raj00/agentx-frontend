@@ -19,7 +19,7 @@ import { IngestionStatusList } from './IngestionStatusList';
 import { VoiceWidget } from './VoiceWidget';
 
 export const ChatPage = () => {
-    const { conversations, currentConversation, setCurrentConversation, messages, setMessages, clearMessages, selectedMcpServers, toggleMcpServer, selectedModel, setSelectedModel, selectedTools, setSelectedTools, deleteConversation } = useChat();
+    const { conversations, currentConversation, setCurrentConversation, messages, setMessages, clearMessages, selectedMcpServers, toggleMcpServer, selectedModel, setSelectedModel, selectedTools, setSelectedTools, deleteConversation, renameConversation } = useChat();
     const { isDark, toggleTheme } = useTheme();
     const { user, logout } = useAuth();
     const [loading, setLoading] = useState(false);
@@ -313,6 +313,22 @@ export const ChatPage = () => {
         // button or a stop issued from another tab), not a piece of
         // rendered content, so it just flags the message and clears
         // `streaming` instead of going through appendTimelineEvent.
+        // The real Mongo _id of the message just streamed. Without stamping
+        // it on, the action bar (rate / retry) stays hidden until a reload.
+        if (event.type === 'persisted') {
+            setMessages((prev) => {
+                const updated = [...prev];
+                const lastIndex = updated.length - 1;
+                const lastMsg = { ...updated[lastIndex] };
+                if (lastMsg.role === 'assistant') {
+                    lastMsg._id = event.message_id;
+                    updated[lastIndex] = lastMsg;
+                }
+                return updated;
+            });
+            return;
+        }
+
         if (event.type === 'stopped') {
             setMessages((prev) => {
                 const updated = [...prev];
@@ -321,6 +337,7 @@ export const ChatPage = () => {
                 if (lastMsg.role === 'assistant') {
                     lastMsg.stopped = true;
                     lastMsg.stop_reason = event.reason || 'user_stop';
+                    if (event.message_id) lastMsg._id = event.message_id;
                     delete lastMsg.streaming;
                     updated[lastIndex] = lastMsg;
                 }
@@ -486,6 +503,73 @@ export const ChatPage = () => {
         setIsRightPanelOpen(true);
     }, []);
 
+    // useCallback with a dep list that deliberately excludes `messages`:
+    // this is passed through ChatWindow into EVERY memoized Message, so an
+    // unstable identity here would defeat React.memo across the whole list and
+    // re-render all of it on every streamed token — the same bug documented on
+    // handleOpenArtifact above. Reads the current messages via the setter's
+    // callback instead of closing over them.
+    const handleRetryMessage = useCallback(async (message) => {
+        if (!message?._id) return;
+        const conversationId = currentConversation?.id;
+        if (!conversationId) return;
+
+        // Drop the response being replaced and stand up a fresh streaming
+        // placeholder in its place, so the stream handler (which always
+        // targets the last message) writes into the right slot.
+        setMessages((prev) => {
+            const trimmed = prev.filter((m) => m._id !== message._id);
+            return [...trimmed, {
+                role: 'assistant',
+                content: '',
+                timeline: [],
+                timestamp: new Date().toISOString(),
+                streaming: true,
+            }];
+        });
+        setLoading(true);
+
+        const controller = new AbortController();
+        abortControllerRef.current = controller;
+
+        try {
+            await chatService.retryMessage(
+                conversationId,
+                message._id,
+                {
+                    model: selectedModel,
+                    enabledTools: selectedTools,
+                    mcpServerIds: selectedMcpServers.map((s) => s.id),
+                    selectedFiles: contextFiles,
+                },
+                handleStreamEvent,
+                controller.signal,
+            );
+        } catch (error) {
+            const stopped = error?.name === 'AbortError';
+            if (!stopped) console.error('Failed to retry message:', error);
+            setMessages((prev) => {
+                const updated = [...prev];
+                const lastIndex = updated.length - 1;
+                const lastMsg = { ...updated[lastIndex] };
+                if (lastMsg.role === 'assistant') {
+                    if (stopped) {
+                        lastMsg.stopped = true;
+                    } else {
+                        lastMsg.content = lastMsg.content || 'Sorry, I could not regenerate that response. Please try again.';
+                    }
+                    delete lastMsg.streaming;
+                    updated[lastIndex] = lastMsg;
+                }
+                return updated;
+            });
+        } finally {
+            setLoading(false);
+            abortControllerRef.current = null;
+        }
+    }, [currentConversation, selectedModel, selectedTools, selectedMcpServers,
+        contextFiles, handleStreamEvent, setMessages]);
+
     // useCallback: all three are passed into the memoized MessageInput, which
     // now owns the inline model/tools/RAG controls. Inline arrows here would
     // re-render the composer on every streamed token, exactly the bug the
@@ -596,6 +680,7 @@ export const ChatPage = () => {
                             currentConversationId={currentConversation?.id}
                             onSelectConversation={handleSelectConversation}
                             onDeleteConversation={deleteConversation}
+                            onRenameConversation={renameConversation}
                         />
                     </div>
 
@@ -832,6 +917,8 @@ export const ChatPage = () => {
                         messages={messages}
                         loading={loading}
                         onOpenArtifact={handleOpenArtifact}
+                        conversationId={currentConversation?.id}
+                        onRetry={handleRetryMessage}
                     />
 
                     <div className="relative flex-none px-4 pb-4 pt-1">

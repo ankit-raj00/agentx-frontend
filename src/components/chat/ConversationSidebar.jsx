@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { memo } from 'react';
 
 // Conversations may or may not carry a timestamp depending on how they were
@@ -41,8 +42,28 @@ const ConversationSidebarComponent = ({
     conversations,
     currentConversationId,
     onSelectConversation,
-    onDeleteConversation
+    onDeleteConversation,
+    onRenameConversation
 }) => {
+    // id of the conversation currently being renamed inline, plus its draft
+    const [editingId, setEditingId] = useState(null);
+    const [draft, setDraft] = useState('');
+
+    const startRename = (e, conv) => {
+        e.stopPropagation();
+        e.preventDefault();
+        setEditingId(conv.id);
+        setDraft(conv.title || '');
+    };
+
+    const commitRename = (conv) => {
+        const next = draft.trim();
+        setEditingId(null);
+        // No-op if unchanged or emptied — don't spend a request, and never
+        // let a blank title through (the server rejects it with a 422 anyway).
+        if (!next || next === conv.title) return;
+        onRenameConversation(conv.id, next);
+    };
     if (!conversations || conversations.length === 0) {
         return (
             <div className="px-3 py-8 text-center">
@@ -103,13 +124,49 @@ const ConversationSidebarComponent = ({
                                     />
                                 )}
 
-                                <button
-                                    onClick={() => onSelectConversation(conv)}
-                                    className="flex-1 text-left truncate min-w-0"
-                                    style={{ color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)' }}
-                                >
-                                    {conv.title || 'New conversation'}
-                                </button>
+                                {editingId === conv.id ? (
+                                    <input
+                                        autoFocus
+                                        value={draft}
+                                        maxLength={200}
+                                        onChange={(e) => setDraft(e.target.value)}
+                                        onClick={(e) => e.stopPropagation()}
+                                        onBlur={() => commitRename(conv)}
+                                        onKeyDown={(e) => {
+                                            if (e.key === 'Enter') { e.preventDefault(); commitRename(conv); }
+                                            if (e.key === 'Escape') { e.preventDefault(); setEditingId(null); }
+                                        }}
+                                        className="flex-1 min-w-0 bg-transparent outline-none text-[13.5px] rounded-[6px] px-1 py-0.5"
+                                        style={{
+                                            color: 'var(--text-primary)',
+                                            border: '1px solid var(--accent)',
+                                        }}
+                                    />
+                                ) : (
+                                    <button
+                                        onClick={() => onSelectConversation(conv)}
+                                        onDoubleClick={(e) => startRename(e, conv)}
+                                        className="flex-1 text-left truncate min-w-0"
+                                        style={{ color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)' }}
+                                        title={conv.title || 'New conversation'}
+                                    >
+                                        {conv.title || 'New conversation'}
+                                    </button>
+                                )}
+
+                                {editingId !== conv.id && (
+                                    <button
+                                        onClick={(e) => startRename(e, conv)}
+                                        className="p-1 rounded-md flex-none transition-all opacity-0 group-hover:opacity-100 hover:bg-[var(--surface-3)]"
+                                        style={{ color: 'var(--text-tertiary)' }}
+                                        title="Rename"
+                                    >
+                                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+                                            <path d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5" />
+                                            <path d="M18.5 2.5a2.12 2.12 0 013 3L12 15l-4 1 1-4z" />
+                                        </svg>
+                                    </button>
+                                )}
 
                                 <button
                                     onClick={(e) => handleDelete(e, conv)}
