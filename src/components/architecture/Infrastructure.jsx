@@ -13,14 +13,14 @@ const PIPELINE = [
 const NODES = [
     {
         title: 'Backend',
-        host: 'AWS EC2 · 54.197.111.73',
+        host: 'AWS EC2 · application host',
         detail: 'Amazon Linux 2023, Docker container chatbot-backend behind nginx + Let’s Encrypt.',
         tags: ['agentx-api.ankitrajai.in', 'non-root UID 1001', '--cap-drop=ALL'],
         accent: true,
     },
     {
         title: 'LLM gateway · parser · sandbox',
-        host: 'AWS EC2 · 52.207.56.41',
+        host: 'AWS EC2 · services host',
         detail: 'One box, three services behind nginx with a shared API-key gate: OmniRoute (Node → Gemini), the custom PDF parser microservice, and the gVisor Sandbox Execution Service.',
         tags: ['OmniRoute', 'pdf-parser', 'sandbox-service.service · gVisor'],
     },
