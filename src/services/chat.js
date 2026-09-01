@@ -77,7 +77,7 @@ async function _consumeSSE(response, onChunk) {
 }
 
 export const chatService = {
-    async sendMessageStream(message, conversationId = null, mcpServerIds = [], model = "antigravity/gemini-3.5-flash-medium", enabledTools = [], selectedFiles = [], onChunk, signal = undefined) {
+    async sendMessageStream(message, conversationId = null, mcpServerIds = [], model = "antigravity/gemini-3.7-flash-medium", enabledTools = [], selectedFiles = [], onChunk, signal = undefined) {
         const response = await fetch(`${API_BASE_URL}/chat/stream`, {
             method: 'POST',
             headers: {
@@ -102,7 +102,7 @@ export const chatService = {
         };
     },
 
-    async sendMessageStreamMultimodal(message, conversationId = null, mcpServerIds = [], model = 'antigravity/gemini-3.5-flash-medium', images = [], enabledTools = [], selectedFiles = [], onChunk, signal = undefined) {
+    async sendMessageStreamMultimodal(message, conversationId = null, mcpServerIds = [], model = 'antigravity/gemini-3.7-flash-medium', images = [], enabledTools = [], selectedFiles = [], onChunk, signal = undefined) {
         const formData = new FormData();
         formData.append('message', message);
         if (conversationId) formData.append('conversation_id', conversationId);
