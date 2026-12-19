@@ -23,8 +23,10 @@ export const AuthProvider = ({ children }) => {
         try {
             const userData = await authService.getCurrentUser();
             setUser(userData);
+            return userData;
         } catch (error) {
             setUser(null);
+            return null;
         } finally {
             setLoading(false);
         }
@@ -56,6 +58,7 @@ export const AuthProvider = ({ children }) => {
         login,
         signup,
         logout,
+        checkAuth,
         isAuthenticated: !!user,
         loading,
     };

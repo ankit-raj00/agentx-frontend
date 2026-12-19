@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
+import { ServerStatus } from './ServerStatus';
+import { ensureServer } from '../../services/server';
 
 export const LoginPage = () => {
     const [email, setEmail] = useState('');
@@ -18,10 +20,13 @@ export const LoginPage = () => {
         setLoading(true);
 
         try {
+            await ensureServer();
             await login(email, password);
             navigate('/chat');
         } catch (err) {
-            setError(err.response?.data?.detail || 'Login failed. Please check your credentials.');
+            setError(err.response?.data?.detail || (err.response
+                ? 'Login failed. Please check your credentials.'
+                : "The server isn't responding. Please try again in a moment."));
         } finally {
             setLoading(false);
         }
@@ -58,6 +63,8 @@ export const LoginPage = () => {
                         Sign in to continue to AgentX
                     </p>
                 </div>
+
+                <ServerStatus />
 
                 <form onSubmit={handleSubmit} className="space-y-4">
                     <div>

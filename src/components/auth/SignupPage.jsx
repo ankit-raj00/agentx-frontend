@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
+import { ServerStatus } from './ServerStatus';
+import { ensureServer } from '../../services/server';
 
 export const SignupPage = () => {
     const [name, setName] = useState('');
@@ -19,10 +21,13 @@ export const SignupPage = () => {
         setLoading(true);
 
         try {
+            await ensureServer();
             await signup(name, email, password);
             navigate('/chat');
         } catch (err) {
-            setError(err.response?.data?.detail || 'Signup failed. Please try again.');
+            setError(err.response?.data?.detail || (err.response
+                ? 'Signup failed. Please try again.'
+                : "The server isn't responding. Please try again in a moment."));
         } finally {
             setLoading(false);
         }
@@ -59,6 +64,8 @@ export const SignupPage = () => {
                         Get started with AgentX
                     </p>
                 </div>
+
+                <ServerStatus />
 
                 <form onSubmit={handleSubmit} className="space-y-4">
                     <div>

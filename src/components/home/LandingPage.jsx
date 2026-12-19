@@ -1,6 +1,8 @@
+import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
+import { ensureServer } from '../../services/server';
 
 const Icon = ({ d, className = 'w-4 h-4', strokeWidth = 1.9 }) => (
     <svg className={className} fill="none" stroke="currentColor" strokeWidth={strokeWidth}
@@ -62,9 +64,19 @@ const CardIcon = ({ d, tone = 'accent' }) => (
 );
 
 export const LandingPage = () => {
-    const { user, loading } = useAuth();
+    const { user, loading, checkAuth } = useAuth();
     const { isDark, toggleTheme } = useTheme();
     const isLoggedIn = !loading && user;
+
+    // Start the backend while the visitor reads, so it is ready when they sign in.
+    // Crawlers that run JavaScript shouldn't be able to keep it switched on.
+    useEffect(() => {
+        if (navigator.webdriver || /bot|crawl|spider|preview/i.test(navigator.userAgent)) return;
+        ensureServer()
+            .then((wasOff) => { if (wasOff) checkAuth(); })
+            .catch((error) => console.error(error));
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     const primaryTo = isLoggedIn ? '/chat' : '/signup';
     const primaryLabel = isLoggedIn ? 'Open workspace' : 'Start for free';

@@ -20,7 +20,8 @@ export const authService = {
 
     async getCurrentUser() {
         try {
-            const response = await api.get('/auth/me');
+            // The server may be switched off, in which case it never answers.
+            const response = await api.get('/auth/me', { timeout: 10000 });
             return response.data;
         } catch (error) {
             return null;
