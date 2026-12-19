@@ -76,7 +76,7 @@ export const SettingsPanel = ({
                                     color: 'var(--text-primary)'
                                 }}
                             >
-                                <option value="antigravity/gemini-3.7-flash-medium">Gemini 3.7 Flash (Medium)</option>
+                                <option value="antigravity/gemini-3-flash">Gemini 3 Flash</option>
                             </select>
                         </div>
 

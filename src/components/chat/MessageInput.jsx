@@ -7,8 +7,8 @@ import { DictationClient } from '../../services/dictationClient';
 // entry here without adding it there would silently fall back on reload.
 const MODELS = [
     {
-        id: 'antigravity/gemini-3.7-flash-medium',
-        name: 'Gemini 3.7 Flash',
+        id: 'antigravity/gemini-3-flash',
+        name: 'Gemini 3 Flash',
         desc: 'Balanced reasoning and speed',
     },
 ];

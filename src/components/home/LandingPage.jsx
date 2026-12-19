@@ -276,7 +276,7 @@ export const LandingPage = () => {
                                         </span>
                                         <span className="ml-auto flex items-center gap-1.5 px-2 py-1 rounded-[8px] text-[11px] border"
                                             style={{ borderColor: 'var(--border-color)', color: 'var(--text-secondary)' }}>
-                                            Gemini 3.5 Flash
+                                            Gemini 3 Flash
                                         </span>
                                         <span className="w-[26px] h-[26px] rounded-[8px] grid place-items-center flex-none"
                                             style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}>

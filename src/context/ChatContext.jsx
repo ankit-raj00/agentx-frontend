@@ -55,11 +55,11 @@ export const ChatProvider = ({ children }) => {
     // Initialize selectedModel from localStorage
     const [selectedModel, setSelectedModel] = useState(() => {
         const stored = localStorage.getItem('selectedModel');
-        const validModels = ['antigravity/gemini-3.7-flash-medium'];
+        const validModels = ['antigravity/gemini-3-flash'];
         if (stored && validModels.includes(stored)) {
             return stored;
         }
-        return 'antigravity/gemini-3.7-flash-medium';
+        return 'antigravity/gemini-3-flash';
     });
 
     // Persist to localStorage whenever selection changes
